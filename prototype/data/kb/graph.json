@@ -335,18 +335,18 @@
       }
     },
     {
-      "id": "clause:IS 4151#9.2",
+      "id": "clause:IS 4151#9.1",
       "type": "clause",
-      "label": "9.2 IleIIItuee-to-JelMtratioll Teat",
+      "label": "9.1 Impact-Absorption Test",
       "props": {
         "standard_id": "IS 4151",
         "page": 13
       }
     },
     {
-      "id": "clause:IS 4151#15",
+      "id": "clause:IS 4151#9.2",
       "type": "clause",
-      "label": "15 DUD distant from each other and from any",
+      "label": "9.2 Resistance-to-penetration Test",
       "props": {
         "standard_id": "IS 4151",
         "page": 13
@@ -1244,18 +1244,27 @@
       }
     },
     {
-      "id": "clause:IS 1417#4",
+      "id": "clause:IS 1417#4.1",
       "type": "clause",
-      "label": "4 Presence of rutheniun, iridium and cadmium in gold and gold alloys shall be detected by",
+      "label": "4.1 Grades, as changed by Amendments No. 1 and 2",
       "props": {
         "standard_id": "IS 1417",
         "page": 6
       }
     },
     {
+      "id": "clause:IS 1417#6.1",
+      "type": "clause",
+      "label": "6.1 Marking, as changed by Amendment No. 2",
+      "props": {
+        "standard_id": "IS 1417",
+        "page": 7
+      }
+    },
+    {
       "id": "clause:IS 1417#6.2",
       "type": "clause",
-      "label": "6.2 Gold jewellery/artefacts on which marking should not be applied are as",
+      "label": "6.2 Articles not to be marked, as changed by Amendments No. 2 and 3",
       "props": {
         "standard_id": "IS 1417",
         "page": 8
@@ -1307,9 +1316,18 @@
       }
     },
     {
-      "id": "clause:IS 1417#3",
+      "id": "clause:IS 1417#4",
       "type": "clause",
-      "label": "3 TERMINOLOGY",
+      "label": "4 GRADES",
+      "props": {
+        "standard_id": "IS 1417",
+        "page": 10
+      }
+    },
+    {
+      "id": "clause:IS 1417#2",
+      "type": "clause",
+      "label": "2 REFERENCES",
       "props": {
         "standard_id": "IS 1417",
         "page": 10
@@ -1319,15 +1337,6 @@
       "id": "clause:IS 1417#3.1",
       "type": "clause",
       "label": "3.1 Assaying",
-      "props": {
-        "standard_id": "IS 1417",
-        "page": 10
-      }
-    },
-    {
-      "id": "clause:IS 1417#2",
-      "type": "clause",
-      "label": "2 For jewellery/artefacts of23 carat, the gold solder of22 grade",
       "props": {
         "standard_id": "IS 1417",
         "page": 10
@@ -1345,7 +1354,7 @@
     {
       "id": "clause:IS 1417#5.1",
       "type": "clause",
-      "label": "5.1 The fine or standard gold used for the manufacture",
+      "label": "5.1 Fineness of gold used",
       "props": {
         "standard_id": "IS 1417",
         "page": 10
@@ -1354,7 +1363,7 @@
     {
       "id": "clause:IS 1417#5.2",
       "type": "clause",
-      "label": "5.2 Solders used for the manufacture of gold jewellery/",
+      "label": "5.2 Solders",
       "props": {
         "standard_id": "IS 1417",
         "page": 11
@@ -1363,7 +1372,7 @@
     {
       "id": "clause:IS 1417#5.4",
       "type": "clause",
-      "label": "5.4 Assaying",
+      "label": "5.4 Sampling and Assaying",
       "props": {
         "standard_id": "IS 1417",
         "page": 11
@@ -2814,13 +2823,13 @@
     },
     {
       "src": "std:IS 4151",
-      "dst": "clause:IS 4151#9.2",
+      "dst": "clause:IS 4151#9.1",
       "type": "HAS_CLAUSE",
       "source": "is-4151 p.13"
     },
     {
       "src": "std:IS 4151",
-      "dst": "clause:IS 4151#15",
+      "dst": "clause:IS 4151#9.2",
       "type": "HAS_CLAUSE",
       "source": "is-4151 p.13"
     },
@@ -3420,9 +3429,15 @@
     },
     {
       "src": "std:IS 1417",
-      "dst": "clause:IS 1417#4",
+      "dst": "clause:IS 1417#4.1",
       "type": "HAS_CLAUSE",
       "source": "is-1417 p.6"
+    },
+    {
+      "src": "std:IS 1417",
+      "dst": "clause:IS 1417#6.1",
+      "type": "HAS_CLAUSE",
+      "source": "is-1417 p.7"
     },
     {
       "src": "std:IS 1417",
@@ -3462,19 +3477,19 @@
     },
     {
       "src": "std:IS 1417",
-      "dst": "clause:IS 1417#3",
-      "type": "HAS_CLAUSE",
-      "source": "is-1417 p.10"
-    },
-    {
-      "src": "std:IS 1417",
-      "dst": "clause:IS 1417#3.1",
+      "dst": "clause:IS 1417#4",
       "type": "HAS_CLAUSE",
       "source": "is-1417 p.10"
     },
     {
       "src": "std:IS 1417",
       "dst": "clause:IS 1417#2",
+      "type": "HAS_CLAUSE",
+      "source": "is-1417 p.10"
+    },
+    {
+      "src": "std:IS 1417",
+      "dst": "clause:IS 1417#3.1",
       "type": "HAS_CLAUSE",
       "source": "is-1417 p.10"
     },
@@ -3944,7 +3959,7 @@
       "src": "std:IS 4151",
       "dst": "ref:IS 7692",
       "type": "REFERENCES",
-      "weight": 7,
+      "weight": 6,
       "source": "is-4151 p.3"
     },
     {
@@ -4196,7 +4211,7 @@
       "src": "std:IS 1417",
       "dst": "ref:IS 3095",
       "type": "REFERENCES",
-      "weight": 2,
+      "weight": 3,
       "source": "is-1417 p.6"
     },
     {

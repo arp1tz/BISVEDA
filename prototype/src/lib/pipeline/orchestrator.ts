@@ -181,7 +181,7 @@ function isOutOfDomainProduct(
 
 /** Tool cards (labs, marks) already carry the directory facts, so drop "the documents don't list labs"-style lines. */
 function dropNotCoveredSentences(text: string): string {
-  const sentences = text.split(/(?<=[.!?।])\s+/);
+  const sentences = text.split(/(?<=[.!?।])(?<!\b(?:No|Nos|Fig|Cl)\.)\s+/);
   const kept = sentences.filter(
     (s) => !/\b(?:do(?:es)?\s*not|don'?t|doesn'?t)\s+(?:contain|cover|list|provide|mention|include|specify)\b|\bnot\s+covered\b|\bcannot\s+confirm\b/i.test(s)
   );
@@ -282,13 +282,28 @@ function tidyResponseDashes(res: BisvedaResponse): BisvedaResponse {
 }
 
 /**
+ * Our IS 1417 is the 1999 edition with amendments, from before HUID marking. Any answer that quotes it on
+ * hallmarks says which edition it is and that the rules have moved on, so the old list of marks is never
+ * read as today's rule. Remove once the current edition is published in the knowledge base.
+ */
+async function withHallmarkEditionNote(res: BisvedaResponse): Promise<BisvedaResponse> {
+  if (res.kind !== "answer" || !res.text) return res;
+  const std = getStandardById("IS 1417");
+  if (!std || std.year !== 1999 || !(res.sources || []).some((s) => s.standard_id === "IS 1417")) return res;
+  const isMarkAnswer =
+    Boolean(res.cards?.hallmark) || /hall\s?mark|\bmark(?:s|ed|ing|ings)?\b|हॉलमार्क|हालमार्क/i.test(res.text);
+  if (!isMarkAnswer) return res;
+  return { ...res, text: `${res.text}\n\n${await tStatic("hallmark_edition_note", res.language)}` };
+}
+
+/**
  * Public entry point. Runs the pipeline, then makes sure the parts that are built from
  * English templates (follow-up chips, refusal next-step links) come back in the user's
  * language. Answer text is already written in the user's language by each branch.
  */
 export async function runPipeline(options: PipelineOptions): Promise<BisvedaResponse> {
   await loadStore(); // snapshot of the published knowledge base (refreshes when index_state changes)
-  const res = tidyResponseDashes(await runPipelineInner(options));
+  const res = await withHallmarkEditionNote(tidyResponseDashes(await runPipelineInner(options)));
   if (isEnglish(res.language)) return res;
   try {
     const [followUps, stepTexts] = await Promise.all([
@@ -547,9 +562,11 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
 
   // ── General Enquiry / Capability Query ("tum kya kar sakte ho", "tu ka karu shaktos", "what can you do", "help") ──
   const isGeneralCapabilityQuery =
-    /\b(?:tum\s*kya\s*kar\s*sakte\s*ho|aap\s*kya\s*kar\s*sakte\s*hain|kya\s*kar\s*sakte\s*ho|(?:tu|tumhi|tum|aap)\s+(?:ka|kay|kya)\s+(?:karu|kar)\s+(?:shakt\w+|sakt\w+)|what\s*can\s*you\s*do|what\s*do\s*you\s*do|how\s*can\s*you\s*help|who\s*are\s*you|what\s*is\s*bisveda|help\s*me|capabilities|features|options)\b/i.test(
+    /\b(?:tum\s*kya\s*kar\s*sakte\s*ho|aap\s*kya\s*kar\s*sakte\s*hain|kya\s*kar\s*sakte\s*ho|(?:tu|tumhi|tum|aap)\s+(?:ka|kay|kya)\s+(?:karu|kar)\s+(?:shakt\w+|sakt\w+)|what\s*can\s*you\s*do|what\s*do\s*you\s*do|how\s*can\s*you\s*help|who\s*are\s*you|what\s*is\s*bisveda)\b/i.test(
       both
-    ) || (understood.intent === "smalltalk" && /\b(?:help|features|who\s+are|what\s+can|what\s+do\s+you)\b/i.test(q));
+    ) ||
+    // A bare "help" only: "help me fill Form I" is a request for that task, not for a list of features.
+    /^\W*(?:please\s+)?(?:(?:can|could)\s+you\s+)?help(?:\s+me)?(?:\s+please)?\W*$/i.test(q) || (understood.intent === "smalltalk" && /\b(?:features|who\s+are|what\s+can|what\s+do\s+you)\b/i.test(q));
 
   if (isGeneralCapabilityQuery) {
     const rawAnswer = await generateGeneralQueryAnswer({
@@ -694,46 +711,18 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
 
     const labsPrefix = await translateTo(labsResult.textPrefix, understood.language);
     let answerText = labsPrefix;
-    let sources: Source[] = [];
-    let standardsList = targetStd
+    const standardsList = targetStd
       ? [{ id: targetStd, title: getStandardById(targetStd)?.title || targetStd, class: "applies", why: "Standard in scope for lab testing." }]
       : undefined;
 
-    try {
-      // The lab list itself comes from the directory card. The documents can only say what gets tested, so
-      // ask that; asking "where can I test" makes the model deny the list shown right under it.
-      const testsQuestion = targetStd
-        ? `In two or three sentences, which tests does ${targetStd} specify for this product?`
-        : understood.standalone_query || effectiveQuery;
-      const canonicalForRetrieval = targetStd ? [{ id: targetStd } as any] : normalized.canonicalStandards;
-      const rawRetrieval = await retrieveMultiStore(
-        targetStd ? `${targetStd} tests test methods requirements` : understood.standalone_query || effectiveQuery,
-        canonicalForRetrieval,
-        targetStd ? [targetStd] : context.activeStandards
-      );
-      const fused = fuseRetrievalResults(rawRetrieval, 60);
-      const adjudicated = adjudicateCandidates(fused, rawRetrieval);
-      if (adjudicated.primaryStandard) {
-        const pkg = buildEvidencePackage(adjudicated, fused.rankedChunks);
-        if (pkg.sources.length > 0) {
-          const generated = await generateAnswer({
-            question: testsQuestion,
-            pkg,
-            language: understood.language,
-            historyText,
-            userProvidedText: labsResult.retrievedNote,
-          });
-          const trust = runTrustGate(generated.text, pkg);
-          const labsExtra = trust.allDropped ? "" : dropNotCoveredSentences(trust.text);
-          if (labsExtra) {
-            answerText = `${labsPrefix}\n\n${labsExtra}`;
-            sources = pkg.sources;
-            standardsList = pkg.standards;
-          }
-        }
-      }
-    } catch {
-      // Use clean text prefix
+    // The answer is the directory list itself. Clause text about the tests used to be appended here, but it
+    // is not what "where can I test" asks, and it can come from a different edition than the lab's scope.
+    if (labsResult.labs.length > 0) {
+      const list = labsResult.labs
+        .slice(0, 5)
+        .map((l, i) => `${i + 1}. **${l.name}**${[l.city, l.state].filter(Boolean).length ? ` (${[l.city, l.state].filter(Boolean).join(", ")})` : ""}`)
+        .join("\n");
+      answerText = `${labsPrefix}\n\n${list}\n\n${await translateTo(labsResult.retrievedNote, understood.language)}`;
     }
 
     if (labsResult.labs.length === 0) {
@@ -752,10 +741,10 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
       conversation_id: conversationId,
       kind: "answer",
       language: understood.language,
-      grounding: sources.length > 0 ? "verified" : "none",
+      grounding: "none",
       text: answerText,
       standards: standardsList,
-      sources,
+      sources: [],
       cards: allCards,
       follow_ups: targetStd ? [`What tests are required under ${targetStd}?`, `Where else can I test ${targetStd}?`] : [],
     };
@@ -826,14 +815,18 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
       const purity = markResult.hallmarkCard?.purity_fineness;
       const stdObj = purity ? getStandardById("IS 1417") : undefined;
       if (stdObj) {
-        const enrichQuestion = `What does gold fineness ${purity} (${markResult.hallmarkCard?.purity_karat || ""}) mean under IS 1417, and which markings must hallmarked gold jewellery carry?`;
+        // The marks in our edition date from its 2007 amendment, so they are quoted only when the user asks about marks.
+        const asksAboutMarks = /\b(?:marks?|markings?|stamps?|logo|symbols?)\b/i.test(q);
+        const enrichQuestion =
+          `What does gold fineness ${purity} (${markResult.hallmarkCard?.purity_karat || ""}) mean under IS 1417?` +
+          (asksAboutMarks ? " Which markings does IS 1417:1999 with Amendment No. 2 (December 2007) list for hallmarked gold jewellery? Name that edition." : "");
         try {
           // The clauses that answer a purity question are known: scope (the grades), the grades table, and the
           // 2007 amendment listing the marks a hallmarked article carries. Retrieval ranks the garbled table low.
           const all = getChunksByStandard(stdObj.id);
           const pick = [
             ...all.filter((c) => /\b4\s+GRADES\b/.test(c.text)),
-            ...all.filter((c) => /a\)\s*BIS Mark/.test(c.text)),
+            ...(asksAboutMarks ? all.filter((c) => /a\)\s*BIS Mark/.test(c.text)) : []),
             ...all.filter((c) => isScopeChunk(c.clause, c.clause_title)).slice(0, 1),
           ];
           const evidenceChunks = pick.map((c, i) => ({ ...c, similarity: undefined, rrfScore: 1000 - i })) as any[];
@@ -877,6 +870,16 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
         cards: buildCards(),
         follow_ups: [`What are the gold purity grades under IS 1417?`, `How to verify HUID in the BIS Care app?`],
       };
+    }
+  }
+
+  // "What is a hallmark?" carries no purity, HUID or licence number to check: it is a definition question, and
+  // the hand-verified definition answers it the same way every time.
+  if (understood.intent === "hallmark" && !imageCard) {
+    const faq = matchCanonicalFaq(q, understood.language, conversationId);
+    if (faq) {
+      const faqText = isEnglish(understood.language) ? faq.text : await translateTo(faq.text, understood.language);
+      return { ...faq, text: faqText, cards: { ...buildCards(), ...(faq.cards || {}) } };
     }
   }
 
@@ -990,14 +993,17 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
 
   emit("write", "active");
   const tWrite = Date.now();
-  const generated = await generateAnswer({
-    question: retrievalQuery,
-    pkg,
-    language: understood.language,
-    historyText,
-    userProvidedText,
-  });
-  const trust = runTrustGate(generated.text, pkg);
+  const askFor = (question: string) =>
+    generateAnswer({ question, pkg, language: understood.language, historyText, userProvidedText });
+  let trust = runTrustGate((await askFor(retrievalQuery)).text, pkg);
+  if (trust.allDropped) {
+    // The evidence passed the relevance check, so a fully dropped answer usually means the model forgot its
+    // [S#] labels. Ask once more before refusing; the second answer goes through the same gate.
+    trust = runTrustGate(
+      (await askFor(`${retrievalQuery}\n(End every sentence that states a fact with its [S#] label, and copy figures exactly as the evidence writes them.)`)).text,
+      pkg
+    );
+  }
   emit("write", "done", Date.now() - tWrite);
 
   if (trust.allDropped) {

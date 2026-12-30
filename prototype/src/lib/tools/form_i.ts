@@ -317,7 +317,29 @@ export async function extractFormFields(message: string, formState?: Record<stri
   if (address && !found.outlet_address && pin && !/\b\d{6}\b/.test(address)) {
     found.outlet_address = `${address}, PIN ${pin}`;
   }
-  return found;
+  return keepPhoneAndEmail(message, found, address);
+}
+
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const MOBILE_RE = /(?<!\d)(?:\+?91[\s-]?|0)?([6-9]\d{4}[\s-]?\d{5})(?!\d)/g;
+
+/**
+ * The model often returns the address without the phone and email typed next to it. Any mobile number or
+ * email the user typed that no extracted field kept is added to the outlet address, which is where
+ * Form I asks for it.
+ */
+export function keepPhoneAndEmail(message: string, found: Record<string, string>, savedAddress = ""): Record<string, string> {
+  const base = found.outlet_address || savedAddress;
+  if (!base) return found;
+  const kept = [...Object.values(found), savedAddress].join(" ").toLowerCase();
+  const keptDigits = kept.replace(/[^\d]/g, "");
+  const phones = Array.from(message.matchAll(MOBILE_RE), (m) => m[1].replace(/\D/g, "")).filter((p) => !keptDigits.includes(p));
+  const emails = (message.match(EMAIL_RE) || []).filter((e) => !kept.includes(e.toLowerCase()));
+  const extra = [
+    ...Array.from(new Set(phones)).map((p) => `Phone ${p}`),
+    ...Array.from(new Set(emails)).map((e) => `Email ${e}`),
+  ];
+  return extra.length > 0 ? { ...found, outlet_address: [base, ...extra].join(", ") } : found;
 }
 
 async function extractFormFieldsInner(message: string, formState?: Record<string, unknown>): Promise<Record<string, string>> {

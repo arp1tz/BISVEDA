@@ -18,7 +18,7 @@ Read other files only when a task names them. Reference earlier reads instead of
 
 ## Commands (run from `prototype/`)
 - `npm run dev` · `npm run typecheck` · `npm run build`
-- `npm run kb:build`: rebuilds `data/kb/*` from the PDFs. Needs Python + PyMuPDF + rapidocr for parsing. Embedding is local bge-m3 (no API key, no quota) — first run downloads and caches the model from the Hugging Face Hub.
+- `npm run kb:build`: rebuilds `data/kb/*` from the PDFs. Hand-checked fixes for bad scans live in `data/kb/corrections.json`. Needs Python + PyMuPDF + rapidocr for parsing. Embedding is local bge-m3 (no API key, no quota) — first run downloads and caches the model from the Hugging Face Hub.
 - `npm run calibrate:floor`: recomputes `data/kb/calibration.json`'s semantic-similarity threshold from the golden set.
 - `npm run dir:labs` · `npm run dir:ahc`: scrape the official directories into `data/directory/*`. Throttled and cached.
 - `npm run eval:rag`: runs the golden eval (`data/eval/golden.jsonl`).

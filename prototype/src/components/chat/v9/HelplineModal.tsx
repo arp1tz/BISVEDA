@@ -29,7 +29,7 @@ export function HelplineModal({
   const [phoneNumber, setPhoneNumber] = useState(initialPhone);
   const [callMode, setCallMode] = useState<"new" | "continue">("new");
   const [loading, setLoading] = useState(false);
-  const [successData, setSuccessData] = useState<{ phone: string; message: string; caller_id?: string } | null>(null);
+  const [successData, setSuccessData] = useState<{ phone: string; message: string; placed: boolean; caller_id?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -72,7 +72,8 @@ export function HelplineModal({
 
       setSuccessData({
         phone: data.phone,
-        message: data.message || "You will receive a call shortly.",
+        message: data.message || "No call was placed.",
+        placed: data.placed === true,
         caller_id: data.caller_id,
       });
     } catch (err: any) {
@@ -103,7 +104,24 @@ export function HelplineModal({
           <X className="h-5 w-5" />
         </button>
 
-        {successData ? (
+        {successData && !successData.placed ? (
+          <div role="status" className="py-4 space-y-4">
+            <div className="flex items-start gap-3 pr-6">
+              <AlertCircle className="h-6 w-6 shrink-0 text-[#B45309]" />
+              <div>
+                <h3 className="text-lg font-bold text-[#0B2A4A]">No call was placed</h3>
+                <p className="text-sm text-slate-700 mt-1 leading-relaxed">{successData.message}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2.5 rounded-xl bg-[#0B2A4A] text-white text-xs font-bold hover:bg-[#081e36] transition-colors shadow-xs cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        ) : successData ? (
           /* Success Screen: Call Dispatched */
           <div className="text-center py-4 space-y-4">
             <div className="relative mx-auto h-20 w-20 flex items-center justify-center">
@@ -120,7 +138,7 @@ export function HelplineModal({
               </span>
               <h3 className="text-lg font-bold text-[#0B2A4A]">You will receive a call shortly!</h3>
               <p className="text-xs text-slate-600 mt-1 max-w-xs mx-auto">
-                Calling <strong className="text-slate-900 font-mono text-sm">{successData.phone}</strong> from our official BISVEDA helpline number <strong className="text-[#0B2A4A] font-mono font-bold">{successData.caller_id || "09513886363"}</strong>.
+                Calling <strong className="text-slate-900 font-mono text-sm">{successData.phone}</strong>{successData.caller_id ? <> from <strong className="text-[#0B2A4A] font-mono font-bold">{successData.caller_id}</strong></> : null}.
                 Please keep your mobile phone nearby and answer when it rings.
               </p>
             </div>
@@ -165,7 +183,7 @@ export function HelplineModal({
                   Talk with BISVEDA on Call
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Receive an instant callback from our official AI voice helpline.
+                  Request a call from the BISVEDA voice assistant.
                 </p>
               </div>
             </div>
@@ -250,7 +268,7 @@ export function HelplineModal({
                   )}
                 </div>
                 <span className="text-[11px] text-slate-400 mt-1 block">
-                  Enter 10-digit mobile number. We do not spam or store your number.
+                  Enter your 10-digit mobile number. It is used only for this call request.
                 </span>
               </div>
 
@@ -275,7 +293,7 @@ export function HelplineModal({
                   ) : (
                     <>
                       <PhoneCall className="h-4 w-4 text-[#E8710A]" />
-                      <span>Call me now, receive a call shortly</span>
+                      <span>Request a call</span>
                     </>
                   )}
                 </button>
@@ -285,9 +303,8 @@ export function HelplineModal({
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
               <span className="flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Bureau of Indian Standards Official AI</span>
+                <span>AI voice assistant, not a BIS officer</span>
               </span>
-              <span>Available 24x7</span>
             </div>
           </div>
         )}

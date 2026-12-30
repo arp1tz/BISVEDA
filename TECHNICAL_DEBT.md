@@ -33,15 +33,17 @@
 | ID | Sev | Where | Problem | Fix direction |
 |---|---|---|---|---|
 | TD-09 | S1 | `src/middleware.ts`, `src/app/api/admin/login/route.ts` | Admin session cookie value is the literal string `authenticated`: anyone can set it in the browser and get `/admin` and `/api/admin/*`. Password falls back to a hardcoded default that the login UI also hints. No roles (uploader vs approving officer), no audit trail. | Signed (HMAC) session token, no default password, `staff`/`officer` roles, audit log (R6). |
-| TD-10 | S2 | `src/app/api/helpline/call/route.ts:98-115` | A personal phone number and a caller id are hardcoded as fallbacks; a call can be placed to that number when no number is supplied. | Env-only, fail closed (R6). |
 | TD-12 | S3 | root `.env.example`, `prototype/.env.example`, `HANDOFF.md`, `progress.md` blockers | Root `.env.example` describes a non-existent Python V8 stack (port 8000, Bhashini, Tavily). Prototype `.env.example` lacks `ADMIN_PASSWORD`, `EMBED_MODEL`, Exotel/Twilio vars. HANDOFF.md and progress.md "Known blockers" (Gemini embedding quota) are stale. | Rewrite env examples; mark HANDOFF.md historical (R7). |
 
 ### Dead code
 
 | ID | Sev | Where | Problem |
 |---|---|---|---|
-| TD-24 | S2 | `src/app/standards/page.tsx` | The /standards catalogue page hard-codes doc ids and editions that contradict the knowledge base (e.g. `is-4151-2015`, while the KB holds IS 4151:1993 Third Revision; `is-1417-2016`, `is-9873-1-2019`). Found 2026-11-12, not yet inspected in detail. | Build the page from `/api` data (store) instead of literals. |
 | TD-11 | S3 | `src/lib/pdf-parser.ts`, `src/lib/standard-parser.ts` | Not imported anywhere. Delete in R7 after confirming. |
+
+### Open, found 2026-12-31
+- TD-26 (S2): our IS 1417 is the 1999 edition with amendments to 2010. Hallmark answers carry a note saying so (`withHallmarkEditionNote`). Fix: publish the current edition, then remove the note.
+- TD-27 (S3): `db:import -- --verify` reports a graph edge mismatch. Three FORM-I edges point to nodes that do not exist, so the store skips them. They were there before P17.
 
 ### Accepted for the prototype (not debt to fix now)
 - Conversations stored in browser localStorage only (TD-17). Fine for a prototype; revisit with user accounts.
@@ -53,3 +55,6 @@
 | TD-14 | 2026-11-12 | `prototype/requirements.txt` pins PyMuPDF 1.28.2 + rapidocr-onnxruntime 1.2.3; `kb:build` verified to reproduce the KB. Embedding dtype pinned (`EMBED_DTYPE`, fp32) in `src/lib/embeddings.ts`. | b740868 |
 | TD-21 | 2026-11-12 | The store reads from PostgreSQL and reloads its snapshot when `index_state.version` changes (checked at most every 5 s), so publishing will not need a restart. The BM25 index rebuilds per snapshot. | aa98174 |
 | TD-23 | 2026-11-12 | Chunk ids made unique in `scripts/kb/chunk.ts` (repeats get `~2`, `~3`; first occurrence unchanged). 22 colliding ids (29 rows) had let one chunk of each pair shadow the other in BM25 and RRF. Measured: retrieval pass 47.6% → 61.9%, primary standard 79.8% → 89.3%, evidence@1 20.2% → 47.6%; 12 cases fixed, 0 regressed. | uncommitted |
+| TD-10 | 2026-12-31 | Personal phone number and caller id removed from `api/helpline/call`; it needs the user's own number and says "No call was placed" when no provider is connected. | P17.1 |
+| TD-24 | 2026-12-31 | `/standards` reads editions, clauses and PDF links from the store. | P17.1 |
+| TD-25 | 2026-12-31 | Garbled scan text in IS 4151 and IS 1417 corrected by hand in `data/kb/corrections.json` (33 chunks), applied by `kb:build`. The build stops if the parsed text under a correction changes. | P17.1 |

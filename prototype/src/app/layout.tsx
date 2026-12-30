@@ -116,7 +116,7 @@ const notoFontVars = [
 export const metadata: Metadata = {
   title: "BISVEDA | AI Assistant for Indian Standards & BIS Services",
   description:
-    "Grounded, source-backed intelligence platform for discovering Indian Standards, mandatory QCOs, testing laboratories, and certification schemes for the Bureau of Indian Standards.",
+    "Ask about Indian Standards for helmets, toys and gold hallmarking, with the source shown, and find BIS-recognised testing labs and hallmarking centres.",
   icons: {
     icon: "/favicon.ico",
   },

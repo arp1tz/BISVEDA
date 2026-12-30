@@ -1,0 +1,332 @@
+[
+  {
+    "chunk_id": "is-4151-8-0",
+    "parsed_sha256": "502b0493fa5c54f55b860a45ae6b7f11783076e1a8a5073124a77c5550ffc9f4",
+    "clause": "8",
+    "clause_title": "MASS",
+    "page_start": 11,
+    "page_end": 13,
+    "verified_against": "IS 4151:1993 scan, PDF pages 11 and 13",
+    "text": "8 MASS\n8.1 The helmets with lesser mass are preferred and may be available with the increasing availability of more advanced composites and materials. However, mass of the complete helmet ( without peak, visor and detachable lower face cover, if provided ) shall not exceed 1 500 g."
+  },
+  {
+    "chunk_id": "is-4151-8-1",
+    "parsed_sha256": "67f9c9deb1ce452f8910d6731c09e96317f666689e9a60481d833a64e0b46602",
+    "clause": "9.1",
+    "clause_title": "Impact-Absorption Test",
+    "page_start": 13,
+    "page_end": 13,
+    "verified_against": "IS 4151:1993 scan, PDF page 13",
+    "text": "9 PERFORMANCE REQUIREMENTS\n9.1 Impact-Absorption Test\n9.1.1 Types of Conditioning\nPrior to any type of further conditioning for mechanical tests, each helmet shall be subjected to solvent conditioning:\na) Solvent conditioning - Take a cotton cloth approximately 150 mm square and a quantity approximately 25 ml of a solvent consisting of test liquid with ( 70 percent octane and 30 percent toluene ). Using the cloth soaked in the solvent, apply the solvent to all those regions of the outside surface of the helmet shell within 50 mm of the chin strap fixings and keep these regions wet within the solvent for 7.5 ± 2.5 seconds. Repeat the procedure on the remainder of the external surface including any chin guard, keeping these regions wet for 12.5 ± 2.5 seconds. No further conditioning or testing be done during the following 30 minutes.\nb) Ambient ( temperature and humidity ) conditioning - The helmet shall be exposed to a temperature of 25 ± 5°C and a relative humidity of 65 ± 5 percent for at least 4 hours in an oven.\nc) Heat conditioning - The helmet shall be exposed to a temperature of 50 ± 2°C for not less than 4 hours and not more than 6 hours in dry heat.\nd) Low-temperature conditioning - The helmet shall be exposed to a temperature of -20 ± 2°C for not less than 4 hours and not more than 6 hours in a cold chamber.\ne) Ultraviolet-radiation conditioning and moisture conditioning - The outer surface of the protective helmet shall be exposed to ultraviolet radiation by a 125 watt zenonfilled quartz lamp for 48 hours at a range of 25 cm subsequently spraying for 4 to 6 hours with water at ambient temperature at the rate of 1 litre per minute.\nThe conditioned helmet shall be tested for impact absorption test by the method described in Annex C. The first impact shall be carried out within 45 seconds. All the subsequent impacts shall be completed within not more than 5 minutes after subjecting to the conditions specified in 9.1.1(a) to (e) above, and samples to be conditioned shall be as per Table 1."
+  },
+  {
+    "chunk_id": "is-4151-8-2",
+    "parsed_sha256": "f43c27c3c4d3a4db5b794d1f4a527c4ca0b10f576ae3b0c64eec554b769da0ea",
+    "clause": "9.1",
+    "clause_title": "Impact-Absorption Test",
+    "page_start": 13,
+    "page_end": 13,
+    "verified_against": "IS 4151:1993 scan, PDF page 13",
+    "text": "The conditioned helmet tested shall meet the requirements, when the resultant acceleration ( RMS value of acceleration measured along the three directions ) measured at the centre of gravity of the headform shall be < 150 gn ( where gn = 9.81 m/sec2 ) for any 5 milli seconds continuously and at no time exceeds 300 gn.\nTable 1 Conditioning of Samples ( Clause 9.1 ), number of helmets to be conditioned:\nImpact absorption: ambient temperature and hygrometry 1, heat 1, low temperature 1, ultra violet radiation and moisture 1, total 4.\nResistance to penetration: ambient 1, total 1 ( to be tested under the condition which has given the worst results in impact absorption test ).\nRigidity: ambient 2, total 2.\nRetention system: ambient 1, total 1."
+  },
+  {
+    "chunk_id": "is-4151-9.2-0",
+    "parsed_sha256": "a2c21eade485713b05acaad37d3e1648d08cd000d34496bbebbf8d12abc81ad8",
+    "clause": "9.2",
+    "clause_title": "Resistance-to-penetration Test",
+    "page_start": 13,
+    "page_end": 13,
+    "verified_against": "IS 4151:1993 scan, PDF page 13",
+    "text": "9.2 Resistance-to-penetration Test\nHelmet shall be subjected to test in accordance with the method specified in Annex D at two points within the area of protection at least 75 mm distant from each other and from any earlier point of impact, after subjecting to process of conditioning which has given the least, satisfactory results in impact-absorption test."
+  },
+  {
+    "chunk_id": "is-4151-15-0",
+    "parsed_sha256": "5fe6683891b9da53ce01713c30748436835fae4189cd1dca6b923dbb527e8e46",
+    "clause": "9.2",
+    "clause_title": "Resistance-to-penetration Test",
+    "page_start": 13,
+    "page_end": 13,
+    "verified_against": "IS 4151:1993 scan, PDF page 13",
+    "text": "During the test, the head of the punch shall not come closer than 5 mm measured vertically to the headform."
+  },
+  {
+    "chunk_id": "is-4151-ANNEX_C-0~2",
+    "parsed_sha256": "3a04362407b05c82cdf69099847af401132730b18263e1ff8ec5a51b639075c1",
+    "clause": "ANNEX C",
+    "clause_title": "Impact Absorption Test",
+    "page_start": 15,
+    "page_end": 15,
+    "verified_against": "IS 4151:1993 scan, PDF page 15",
+    "text": "ANNEX C ( Clause 9.1 ) IMPACT ABSORPTION TEST\nC-1 DESCRIPTION OF TEST\nC-1.1 Principle\nImpact absorption capacity is determined by recording against time the acceleration imparted to a headform fitted with the helmet, when dropped in guided free fall at a specified impact velocity upon a fixed steel anvil.\nC-1.2 Marking of Points of Impact\nBefore conditioning, the points of impact shall be marked as indicated in Fig. 4.\nC-1.3 Positioning of the Helmet after Conditioning\nThe helmet shall be positioned in accordance with the requirements of Annex B on a headform of appropriate size selected from among those listed in C-2.1.5. The helmet shall then be tipped towards the rear so that the front edge of the helmet in the median plane is displaced by 25 mm; the retention system shall then be adjusted under the chin of the headform; if the system includes an adjustable chin-strap, the strap is tightened as much as possible.\nC-1.4 The test headform shall be so positioned that the designated point on the helmet is vertically above the centre of the anvil. The plane tangential to the point of impact shall be horizontal."
+  },
+  {
+    "chunk_id": "is-4151-ANNEX_C-1",
+    "parsed_sha256": "113e56cdf5534925d8ce5daf3aa0372a2a27a15f89dc0022a5538cb125677606",
+    "clause": "ANNEX C",
+    "clause_title": "Impact Absorption Test",
+    "page_start": 17,
+    "page_end": 17,
+    "verified_against": "IS 4151:1993 scan, PDF page 17",
+    "text": "C-2 APPARATUS ( see Fig. 5 )\nC-2.1 The test apparatus shall comprise of the following: a) A base, b) An anvil rigidly fixed to a base, c) A free fall guidance system, d) A mobile system supporting the helmeted headform, e) A metal headform fitted with a tridirectional accelerometer and a measuring assembly, and f) A system by which the point of impact may be brought into correspondance with the centre of the anvil.\nC-2.1.1 Base\nThe base shall be made of steel or concrete or a combination of these materials and have mass of at least 500 kg. It shall be so constructed that there is no significant deformation of surface under the test load. No part of the base or anvil shall have a resonance frequency liable to affect the measurements.\nC-2.1.2 Anvils\nC-2.1.2.1 The flat steel anvil shall have a circular impact face of 130 ± 3 mm in diameter.\nC-2.1.2.2 The hemispherical steel anvil shall have an impact face of 50 ± 2 mm in radius.\nC-2.1.3 Mobile System and Guides\nThe mobile system supporting the headform shall be such that its characteristics do not affect the measurement of acceleration at the centre of gravity of the headform. It shall also be such that any point in the area ACDEF can be positioned vertically above the centre of the anvil."
+  },
+  {
+    "chunk_id": "is-4151-ANNEX_C-2",
+    "parsed_sha256": "89c99080c1661918c1a61b1709c3364e96da2b37f532d1a30c48edf817f56f88",
+    "clause": "ANNEX C",
+    "clause_title": "Impact Absorption Test",
+    "page_start": 17,
+    "page_end": 17,
+    "verified_against": "IS 4151:1993 scan, PDF page 17",
+    "text": "C-2.1.4 Accelerometer and Measuring Assembly\nThe accelerometer shall be capable of withstanding a maximum acceleration of 2 000 gn without damage. Its mass shall be 50 g. The measuring system including the drop assembly shall have a frequency response in accordance with the following requirements:\na) Frequency response shall be flat between 0.1 Hz to 1 000 Hz within ± 5 dB ( that is for a constant input acceleration with the frequency band, the output shall be constant within ± 5 dB );\nb) Sampling frequency shall be minimum 10 kHz;\nc) Minimum resolution of the equipment shall be 1 part in 256 parts or greater; and\nd) Overall error within frequency range shall not exceed 2 percent.\nC-2.1.5 Headforms\nThe shape of the test headform to be used for the impact-absorption shall comply with the requirements of IS 7692 : 1993 for dimensions below and above the reference plane. The general characteristics of the test headforms to be used shall be as given in the Table 2.\nTable 2 General Characteristics of Test Headforms ( Clause C-2.1.5 ), symbol, size, mass:\nA, 500 mm, 3.1 ± 0.10 kg\nE, 540 mm, 4.1 ± 0.12 kg\nJ, 570 mm, 4.7 ± 0.14 kg\nM, 600 mm, 5.6 ± 0.16 kg\nO, 620 mm, 6.1 ± 0.18 kg\nNOTE - Headform of sizes not listed in Table 2 shall be tested with the next smallest headform size given in Fig. 2.\nC-2.1.6 The centre of gravity of the headform shall be near the point G on the central vertical axis at \"1\" mm below the reference plane, as defined in IS 7692 : 1993. RMS values of acceleration shall be measured along the three directions. The headform shall contain, near its centre of gravity, a housing for a tridirectional accelerometer, such that the inertial centre of the accelerometer shall be at the centre of gravity of the headform."
+  },
+  {
+    "chunk_id": "is-4151-ANNEX_C-3",
+    "parsed_sha256": "1e1a68cfd3cefc6283e54ac0a50e18029424e581583c6c6142ba6cd2e6ebef0f",
+    "clause": "ANNEX C",
+    "clause_title": "Impact Absorption Test",
+    "page_start": 17,
+    "page_end": 17,
+    "verified_against": "IS 4151:1993 scan, PDF page 17",
+    "text": "C-3 IMPACT VELOCITY\nThe drop height shall be such that the unit constituted by the headform and helmet falls on test anvil at a velocity which immediately before impact shall be equal to 7 ( +0.0, -0.15 ) m/s for anvils as given in C-2.1.2.1 [flat steel anvil] and 6 ( +0.0, -0.15 ) m/s for anvils specified in C-2.1.2.2 [hemispherical steel anvil].\nC-3.1 The velocity of the moving mass shall be measured between 1 cm and 6 cm before impact, to an accuracy of 1 percent. The acceleration against time, at the centre of gravity of the headform shall be measured as specified in C-2.1.4."
+  },
+  {
+    "chunk_id": "is-4151-ANNEX_C-4",
+    "parsed_sha256": "237f95c60a5cf4f4836a153d546a136bff8ba08c1f739886a7f84f4714bc50d4",
+    "clause": "ANNEX C",
+    "clause_title": "Impact Absorption Test",
+    "page_start": 17,
+    "page_end": 18,
+    "verified_against": "IS 4151:1993 scan, PDF pages 17 and 18",
+    "text": "C-4 METHOD\nC-4.1 Selection of Points of Impact\nEach test shall be carried out first with the flat anvil and then with the hemispherical anvil on the same helmet at two neighbouring but separate points. The distance between the two points shall be 15 ± 5 mm except for the two points X and X1, for which the distance shall be 60 ± 5 mm.\nC-4.2 Six points of impact shall be defined for each type of helmet: a) In the frontal area, B and B1 situated in the vertical plane of symmetry of the helmet and above point B; b) In the lateral area, X and X1, at an angle of 45° rearwards and upwards; and c) P and P1, above the plane parallel to the base plane passing through point A.\nC-4.3 The test sequence shall conform to the Table 3."
+  },
+  {
+    "chunk_id": "is-4151-Table_3-0",
+    "parsed_sha256": "aa82fffa17fbd9dfcdcc555967b1756266e2437e264c46f10decb628a8f708ba",
+    "clause": "Table 3",
+    "clause_title": "Sequence of Testing Impact-Absorption Test",
+    "page_start": 18,
+    "page_end": 18,
+    "verified_against": "IS 4151:1993 scan, PDF page 18",
+    "text": "Table 3 Sequence of Testing Impact-Absorption Test ( Clause C-4.3 ), conditioning, anvils, points of impact:\nAmbient: flat then hemispherical, B and B1, X and X1\nUnder any condition as mentioned in 9.1.1 (a) to (e): flat then hemispherical, P and P1\nHeat: flat then hemispherical, B and B1, X and X1\nLow temperature: flat then hemispherical, B and B1, X and X1\nUltra-violet radiation and moisture: flat then hemispherical, B and B1, X and X1"
+  },
+  {
+    "chunk_id": "is-1417-4-0",
+    "parsed_sha256": "b4fc6be106b20354b6fe750eb72ca8933914577c1334cd8771bc5661c8534c24",
+    "clause": "4.1",
+    "clause_title": "Grades, as changed by Amendments No. 1 and 2",
+    "page_start": 6,
+    "page_end": 7,
+    "verified_against": "IS 1417:1999 scan, PDF page 6 and 7",
+    "text": "AMENDMENT NO. 2 DECEMBER 2007 TO IS 1417 : 1999\n(Page 1, clause 4.1) - Insert the following new grade 708 in between 750 and 585 as follows:\nGrade, Fineness Min, Carat: 708 708 17\n[Page 1, clause 4.1, Note (see also Amendment No. 1)] - Insert the following new note at the end: '5 For Jewellery/Artefacts of fineness 995 and 999, the minimum fineness of 995 and 999 shall be ensured irrespective of the solder used.'\n(Page 1, clause 1.2) - Insert the following note at the end of the clause: 'NOTE - Artefacts cover medallions, utensils and coins provided the purity of gold alloy for artefacts is as per 4.'\n(Page 2, clause 5.2) - Insert the following note at the end of the clause: 'NOTE - The requirement for solder of jewellery of fineness 995 and 999 shall be as per agreement between manufacturer and purchaser until the same has been specified in IS 3095. However, solders used shall be free from cadmium.'\nAMENDMENT NO. 1 DECEMBER 2004 TO IS 1417 : 1999\n(Page 1, clause 4.1, under notes) - Add the following notes: '3 Gold alloys for manufacturing jewellery/artefacts and gold solders shall be free from iridium and ruthenium. 4 Presence of ruthenium, iridium and cadmium in gold and gold alloys shall be detected by X-ray fluorescence (XRF) method till an established test procedure is formulated for the determination of these elements.'"
+  },
+  {
+    "chunk_id": "is-1417-4-1",
+    "parsed_sha256": "3b20412f3c7e4c294537ddf442f81845ff7bc2a03f990852ca44735dcc55a8b4",
+    "clause": "6.1",
+    "clause_title": "Marking, as changed by Amendment No. 2",
+    "page_start": 7,
+    "page_end": 8,
+    "verified_against": "IS 1417:1999 scan, PDF page 7 and 8",
+    "text": "AMENDMENT NO. 2 DECEMBER 2007 TO IS 1417 : 1999\n(Page 2, clause 6.1, lines 4 and 5) - Substitute 'hallmarking centres only. The hallmarked articles shall carry the following markings:' for 'hallmarking centres only which comprise of the following:'\n[Page 2, clause 6.1(a) to (c)] - Substitute the following for the existing:\na) BIS Mark b) Purity grade/fineness c) Assay Centre's Identification Mark d) Year of marking denoted by a letter symbol (as defined by BIS); and e) Jeweller's mark/manufacturer's identification mark.\nHallmarking - The use of Hallmark is governed by the provisions of the Bureau of Indian Standards Act, 1986 and Rules and Regulations made thereunder. The details of conditions under which the licence for the use of the Standard Mark may be granted to jewellers/jewellery manufacturers may be obtained from Bureau of Indian Standards.\n(Page 2, clause 6.1, Note) - Delete the complete note.\n(Page 2, clause 6.1.3) - Insert the following new clause after 6.1.3: '6.1.4 Marking to next lower fineness/caratage as given in the standard to be done when the gold article/ornament fails to comply with specified fineness/caratage.' [Clause 6.1.4 was deleted by Amendment No. 3, June 2010.]"
+  },
+  {
+    "chunk_id": "is-1417-6.2-0",
+    "parsed_sha256": "5e668915e74526fa2f4aa130c2f0b47732e27ddafb5df79311e18d67095badb1",
+    "clause": "6.2",
+    "clause_title": "Articles not to be marked, as changed by Amendments No. 2 and 3",
+    "page_start": 8,
+    "page_end": 9,
+    "verified_against": "IS 1417:1999 scan, PDF page 8 and 9",
+    "text": "6.2 Gold jewellery/artefacts on which marking should not be applied are as follows:\na) Any gold jewellery/artefacts which has not been assayed by BIS recognized Assaying and Hallmarking Centres.\nb) Any gold article/ornament which is not solid or which is made with a hollow center and then filled with base metal, cement, lac or other foreign substance thereby giving the article a false or added weight or strength unless the weight of gold is declared by the jeweller and marked on the article by the Centre.\nc) Gold article/ornament on which it is physically impossible to stamp the marks.\ne) Below 9 carat gold.\n[Text as substituted by Amendment No. 2, December 2007. Item d) of that amendment was deleted by the next one.]\nAMENDMENT NO. 3 JUNE 2010 TO IS 1417 : 1999\n[Page 2, clause 6.1.4 (see also Amendment No. 2)] - Delete clause 6.1.4.\n[Page 2, clause 6.2(d) (see also Amendment No. 2)] - Delete."
+  },
+  {
+    "chunk_id": "is-1417-1-0",
+    "parsed_sha256": "8cd9930b9b9ca295ba0bd1e094032a024762c89a53e13dfe706a1b35af474f47",
+    "clause": "1",
+    "clause_title": "SCOPE",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "1 SCOPE\n1.1 This standard specifies eight grades of gold, used in the manufacture of jewellery/artefacts of gold, based on their gold content.\n1.2 This standard also specifies the guidelines for marking of purity and other details on tested jewellery/artefacts.\n3.3 Fineness\nThe ratio between the mass of gold content and the total mass expressed in parts per thousand."
+  },
+  {
+    "chunk_id": "is-1417-3.4-0",
+    "parsed_sha256": "a3382b1d0b68ca59e1abd9a5e1d96c2e4187264f6acf8438729eade98ee01823",
+    "clause": "3.4",
+    "clause_title": "Fine Gold",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "3.4 Fine Gold\nIt is gold having fineness 999 parts per thousand and above without any negative tolerance."
+  },
+  {
+    "chunk_id": "is-1417-3.5-0",
+    "parsed_sha256": "4a2fcfbf1b52a7d96236a4d38c04988f4927fd571e58ee12ff482a034dfea03a",
+    "clause": "3.5",
+    "clause_title": "Gold",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "3.5 Gold\nThe metallic element gold, free from any other element."
+  },
+  {
+    "chunk_id": "is-1417-3.6-0",
+    "parsed_sha256": "c9e15a3ef1c7ac7ed9f8753d486032cb29a897ad17f1199fec230685e4ebc688",
+    "clause": "3.6",
+    "clause_title": "Gold Alloy",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "3.6 Gold Alloy\nGold alloyed with one or more other elements."
+  },
+  {
+    "chunk_id": "is-1417-3.7-0",
+    "parsed_sha256": "5441ea10526d4d57a9407e81f6852a3c61f5c06c629b0a7ba1535f2a360c4fcd",
+    "clause": "3.7",
+    "clause_title": "Standard Gold",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "3.7 Standard Gold\nGold having fineness 995 parts per thousand and above without any negative tolerance."
+  },
+  {
+    "chunk_id": "is-1417-4-0~2",
+    "parsed_sha256": "b431ef9a6c0499217530f9e67d1e5f1933f7138c49fc766250f329da28e2e461",
+    "clause": "4",
+    "clause_title": "GRADES",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "4 GRADES\n4.1 Gold and gold alloys shall be classified in accordance with the following grades depending upon their fineness.\nGrade, Fineness Min, Carat:\nFine gold 999\nStandard gold 995\n958.3 958 23\n916.6 916 22\n875 875 21\n750 750 18\n585 585 14\n375 375 9"
+  },
+  {
+    "chunk_id": "is-1417-3-0",
+    "parsed_sha256": "5a383fcc8a621151aca966f481fda46a1cc8113381aabff67cbe2e5d38113f7c",
+    "clause": "2",
+    "clause_title": "REFERENCES",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "2 REFERENCES\nThe following standards contain provisions which, through reference in this text, constitute provisions of this standard. At the time of publication, the editions indicated were valid. All standards are subject to revision, and parties to agreements based on this standard are encouraged to investigate the possibility of applying the most recent edition of the standard indicated below:\n1418 : 1999 Assaying of gold in gold bullion, gold alloys and gold jewellery/artefacts - Cupellation (fire assay) method (second revision)\n2790 : 1999 Guidelines for manufacture of 23, 22, 21, 18, 14 and 9 carat gold alloys (first revision)\n3095 : 1999 Gold solders for use in manufacture of jewellery - Specification (second revision)"
+  },
+  {
+    "chunk_id": "is-1417-3.1-0",
+    "parsed_sha256": "ee59deefe5f22ad0f6d56d08f8c695af0c0d98643643274ac3a1ff89ec480f87",
+    "clause": "3.1",
+    "clause_title": "Assaying",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "3 TERMINOLOGY\nFor the purpose of this standard, the following definitions shall apply.\n3.1 Assaying\nThe method of accurate determination of the gold content of the sample expressed in parts per thousand."
+  },
+  {
+    "chunk_id": "is-1417-2-0",
+    "parsed_sha256": "73477d7bd94f3d19cd28f753115635ccebbf3ce6dd59c706e8a827a47d86f32c",
+    "clause": "4",
+    "clause_title": "GRADES",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "4.1 NOTES\n1 The above classification is applicable for gold jewellery/artefacts also.\n2 For jewellery/artefacts of 23 carat, the gold solder of 22 grade may be used. The purity of the grade of gold alloy may be suitably adjusted to make the melting purity to the declared fineness."
+  },
+  {
+    "chunk_id": "is-1417-3.2-0",
+    "parsed_sha256": "a81f077abffde0d0f6c66903adb4320a693af43da5a3091647f8fc308a010405",
+    "clause": "3.2",
+    "clause_title": "Carat",
+    "page_start": 10,
+    "page_end": 10,
+    "verified_against": "IS 1417:1999 scan, PDF page 10",
+    "text": "3.2 Carat\nOne-twenty fourth part by mass of the metallic element gold."
+  },
+  {
+    "chunk_id": "is-1417-5.1-0",
+    "parsed_sha256": "0788f516543373ce16cef8b3f0642a3065a4ee4affd05be65da10761749c63a1",
+    "clause": "5.1",
+    "clause_title": "Fineness of gold used",
+    "page_start": 10,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 10 and 11",
+    "text": "5 REQUIREMENTS\n5.1 The fine or standard gold used for the manufacture of jewellery shall have the fineness as agreed to between the purchaser and the manufacturer subject to a minimum of fineness as given in 4.1 without any negative tolerance."
+  },
+  {
+    "chunk_id": "is-1417-5.2-0",
+    "parsed_sha256": "37be4832a5ab39ca3a58764086bb2ae608b69b2da6f3de2c4bd2fedadc4727aa",
+    "clause": "5.2",
+    "clause_title": "Solders",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "5.2 Solders used for the manufacture of gold jewellery/artefacts shall be of the same fineness (or caratage) as that of the jewellery/article and shall conform to the requirements as specified in IS 3095. However in case of 23 carat jewellery/artefacts where it is not possible to use solder of the same caratage, solders of immediate next lower caratage may be used provided the overall purity of the jewellery as declared confirms to the respective grade and fineness."
+  },
+  {
+    "chunk_id": "is-1417-5.2-1",
+    "parsed_sha256": "2f4133ea293fbdf1acc7dd61ad697b23b9c09554000ea7cc148ac551594b5909",
+    "clause": "5.2",
+    "clause_title": "Solders",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "For 9, 14, 18, 21 and 22 carat jewellery/artefacts solders shall be of the same caratage as the jewellery article. Solder compositions other than specified in IS 3095 may also be used provided their gold content is same as the respective grade as specified for the standard solder and they are free from cadmium. Solders of a fineness less than the standard fineness of article shall not be used for strengthening, weighing or filing."
+  },
+  {
+    "chunk_id": "is-1417-6.1.1-0",
+    "parsed_sha256": "7ae2d9f3ab2126019a7fdb85d6ae00d622769e0ca29852667361a052b9bef455",
+    "clause": "6.1.1",
+    "clause_title": "Designs and durability of marks",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "6.1.1 Only linear designs shall be permitted.\n6.1.2 Marking shall be legible and durable."
+  },
+  {
+    "chunk_id": "is-1417-6.1.3-0",
+    "parsed_sha256": "f9e8808a4d574a6422bd591b0a69387fdf381c1eaea501c1dc1acc874898e29f",
+    "clause": "6.1.3",
+    "clause_title": "Parts to be marked",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "6.1.3 Marking to be done on all parts which can be easily removed or replaced. In case of bangles and light items marking shall be done at one place only."
+  },
+  {
+    "chunk_id": "is-1417-6.2-0~2",
+    "parsed_sha256": "e4a063d2fcb76627e58927b3573a5a5746e48d3c94df2e52a99e39de28fb752a",
+    "clause": "6.2",
+    "clause_title": "Articles not to be marked, 1999 text",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "6.2 [1999 text, replaced by Amendment No. 2] Gold jewellery/artefacts on which marking should not be applied are as follows:\na) Any gold jewellery/artefacts which has not been assayed by BIS recognized Assaying and Hallmarking Centers.\nb) Any gold article/ornament which fails to comply with specified fineness/caratage.\nc) Any gold article/ornament which is not solid or which is made with a hollow center and then filled with base metal, cement, lac or other foreign substance thereby giving the article a false or added weight or strength unless the weight of gold is indicated on the article along with the jeweller's/sponsorer's logo.\nd) Gold article/ornament on which it is physically impossible to stamp the marks."
+  },
+  {
+    "chunk_id": "is-1417-5.4-0",
+    "parsed_sha256": "5951803d61f56587fd06fb4c437c5605ad54cea7afa51647e2c012bc96fad943",
+    "clause": "5.4",
+    "clause_title": "Sampling and Assaying",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "5.3 Sampling\nUnless otherwise specified for the jewellery/article of the same design and quality, the sample should be taken from 10 percent of the articles/ornaments selected at random. In all other cases, the sample should be taken from each article/jewellery. Any other sampling plan may also be followed subject to agreement between the contracting parties or as specified by the inspection agency as the case may be.\n5.4 Assaying\nThe sample taken as prescribed in 5.3 shall be assayed in accordance with IS 1418. The actual weight of samples etc shall however be as prescribed in respective test method detailed in IS 1418."
+  },
+  {
+    "chunk_id": "is-1417-5.5-0",
+    "parsed_sha256": "e4b2426fe0d78004187b13870d9a279193d61a24d35adabb6d7c629e37891398",
+    "clause": "5.5",
+    "clause_title": "Tolerances",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF page 11",
+    "text": "5.5 Tolerances\n5.5.1 No negative tolerance shall be allowed on the gold content of gold article/jewellery sampled and tested as per 5.3."
+  },
+  {
+    "chunk_id": "is-1417-6-0",
+    "parsed_sha256": "04123f5656470a05f5ded1a79973c1bdb17cd3d66c18b0712f78fc9d917f9e5b",
+    "clause": "6",
+    "clause_title": "MARKING",
+    "page_start": 11,
+    "page_end": 11,
+    "verified_against": "IS 1417:1999 scan, PDF pages 11 (clause 6.1) and 7 (Amendment No. 2)",
+    "text": "6 MARKING\n6.1 The gold, gold alloys, jewellery/artefacts shall be stamped with the Standard Mark in this case known as the \"Hallmark\" by BIS recognized assaying and hallmarking centres only. The hallmarked articles shall carry the following markings: [list as substituted by Amendment No. 2, December 2007]\na) BIS Mark\nb) Purity grade/fineness\nc) Assay Centre's Identification Mark\nd) Year of marking denoted by a letter symbol (as defined by BIS); and\ne) Jeweller's mark/manufacturer's identification mark."
+  }
+]

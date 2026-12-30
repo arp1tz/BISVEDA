@@ -15,8 +15,8 @@ interface CallLogRecord {
   status: "queued" | "connecting" | "completed" | "failed";
   timestamp: string;
   provider_sid?: string;
-  mode: "live_exotel" | "live_twilio" | "simulated_local";
-  provider: "exotel" | "twilio" | "simulator";
+  mode: "live_exotel" | "live_twilio";
+  provider: "exotel" | "twilio";
 }
 
 const CALL_LOG: CallLogRecord[] = [];
@@ -90,13 +90,12 @@ export async function GET() {
 
   return NextResponse.json({
     service: "BISVEDA AI Voice Helpline",
-    status: "online",
+    status: hasExotel || hasTwilio ? "online" : "not_connected",
     operating_hours: "24x7 Multilingual Voice Assistance",
     supported_languages: ["Hindi", "English", "Hinglish"],
     active_calls_count: CALL_LOG.length,
-    active_provider: hasExotel ? "exotel" : hasTwilio ? "twilio" : "simulated_local",
-    caller_id: bridge?.caller_id || process.env.EXOTEL_CALLER_ID || "01414939968",
-    verified_number: process.env.MY_PHONE_NUMBER || "9529512485",
+    active_provider: hasExotel ? "exotel" : hasTwilio ? "twilio" : "not_connected",
+    caller_id: bridge?.caller_id || process.env.EXOTEL_CALLER_ID || null,
     bridge_status: bridge ? "connected" : "unconnected",
     stream_url: bridge?.stream_url || process.env.EXOTEL_STREAM_BASE || null,
     providers: {
@@ -111,8 +110,8 @@ export async function POST(req: NextRequest) {
     const body: HelplineCallRequest = await req.json();
     const { phone_number, language = "hi", source = "chat_modal" } = body;
 
-    // Use user-provided phone number, or fall back to MY_PHONE_NUMBER if empty
-    const rawNumber = (phone_number || "").trim() || (process.env.MY_PHONE_NUMBER || "9529512485");
+    // Only ever call the number the user typed.
+    const rawNumber = (phone_number || "").trim();
 
     if (!rawNumber) {
       return NextResponse.json(
@@ -132,7 +131,6 @@ export async function POST(req: NextRequest) {
     }
 
     const formattedDisplay = `+91 ${cleanMobile.slice(0, 5)} ${cleanMobile.slice(5)}`;
-    const callId = `CALL-BIS-${Date.now()}`;
     const bridge = getActiveBridgeConfig();
 
     // ─────────────────────────────────────────────────────────────
@@ -201,6 +199,7 @@ export async function POST(req: NextRequest) {
 
           return NextResponse.json({
             success: true,
+            placed: true,
             call_id: providerSid,
             phone: formattedDisplay,
             caller_id: exotelCallerId,
@@ -258,6 +257,7 @@ export async function POST(req: NextRequest) {
 
           return NextResponse.json({
             success: true,
+            placed: true,
             call_id: resData.sid,
             phone: formattedDisplay,
             caller_id: twilioPhoneNumber,
@@ -272,28 +272,19 @@ export async function POST(req: NextRequest) {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // 3. Failsafe Demo Simulation Mode
+    // 3. No provider placed the call: say so, never pretend one is coming
     // ─────────────────────────────────────────────────────────────
-    const newRecord: CallLogRecord = {
-      call_id: callId,
-      phone_number: formattedDisplay,
-      status: "queued",
-      timestamp: new Date().toISOString(),
-      provider_sid: `SIM-${Math.random().toString(36).substring(2, 9).toUpperCase()}`,
-      mode: "simulated_local",
-      provider: "simulator",
-    };
-    CALL_LOG.unshift(newRecord);
-
+    const providerConfigured = Boolean(
+      (exotelAccountSid && exotelApiKey && exotelApiToken) || (twilioAccountSid && twilioAuthToken && twilioPhoneNumber)
+    );
     return NextResponse.json({
-      success: true,
-      call_id: callId,
+      success: false,
+      placed: false,
       phone: formattedDisplay,
-      caller_id: exotelCallerId || "01414939968",
-      message: `You will receive a call shortly on ${formattedDisplay}.`,
-      mode: "simulated_local",
-      provider: "simulator",
-      tip: "Please keep your mobile phone nearby. Our voice assistant will connect in moments.",
+      message: providerConfigured
+        ? `The phone service did not accept the request, so no call was placed to ${formattedDisplay}. Please try again later or ask here in the chat.`
+        : `Phone calling is not connected in this demo, so no call was placed to ${formattedDisplay}. You can ask here in the chat, by typing or with the microphone.`,
+      mode: providerConfigured ? "provider_failed" : "not_connected",
     });
   } catch (err: any) {
     return NextResponse.json(

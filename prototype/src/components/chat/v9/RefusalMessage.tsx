@@ -46,7 +46,7 @@ export function RefusalMessage({
           <span>Recommended pathways</span>
         </div>
         <p className="text-[11px] text-[#64748B]">
-          Select a verified product category to inspect applicable standards, QCO orders, and testing labs:
+          These are the products we hold documents for:
         </p>
         <div className="flex flex-wrap gap-1.5 pt-1">
           {DEFAULT_RECOMMENDED_TOPICS.map((topic, idx) => (
@@ -85,7 +85,7 @@ export function RefusalMessage({
             rel="noreferrer"
             className="flex items-center justify-between p-2 rounded-lg bg-white border border-[#E5E7EB] hover:border-[#0B2A4A] text-[#0B2A4A] font-medium transition-colors"
           >
-            <span>Notified QCO Mandatory Orders</span>
+            <span>Products under compulsory certification</span>
             <ExternalLink className="h-3 w-3 text-[#64748B]" />
           </a>
 

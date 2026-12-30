@@ -55,7 +55,8 @@ function checkLine(line: string, pkg: EvidencePackage, sourceMap: Map<string, So
     sourceMap.has(m.replace(/[\[\]]/g, "")) ? m : ""
   ).replace(/\s+([.,])/g, "$1").trim();
 
-  const hasIsNumber = /\bIS\s*[:\-]?\s*\d{1,5}\b/i.test(normalized);
+  // Capital "IS" only: in "916 is 22 carat" the verb is not a standard number, and 22 is checked as a figure below.
+  const hasIsNumber = /\bIS\s*[:\-]?\s*\d{1,5}\b/.test(normalized);
   // Strip a leading list/step marker ("1.", "- ", "Step 2:") before extracting
   // numbers, so the marker itself never counts as a "fact" needing a citation.
   const withoutListMarker = normalized.replace(/^(?:[-*]\s+|\d{1,2}[.):]\s+|Step\s+\d+\s*[:.]?\s*)/i, "");
@@ -63,7 +64,7 @@ function checkLine(line: string, pkg: EvidencePackage, sourceMap: Map<string, So
   // not against source text) — strip them here so e.g. the "4151" in
   // "IS 4151" isn't ALSO treated as a bare technical figure that must
   // literally appear in a cited source's text.
-  const withoutIsRefs = withoutListMarker.replace(/\bIS\s*[:\-]?\s*\d{1,5}(?:\s*\(Part\s*\d+\))?\b/gi, "");
+  const withoutIsRefs = withoutListMarker.replace(/\bIS\s*[:\-]?\s*\d{1,5}(?:\s*\([Pp][Aa][Rr][Tt]\s*\d+\))?\b/g, "");
   const meaningfulNumbers = extractNumbersWithUnits(withoutIsRefs);
 
   // A sentence that names only the already-adjudicated primary standard, with
@@ -74,7 +75,7 @@ function checkLine(line: string, pkg: EvidencePackage, sourceMap: Map<string, So
   const adjudicatedIds = new Set(
     [pkg.primary_standard?.id, ...pkg.standards.map((s) => s.id)].filter(Boolean).map((id) => id!.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())
   );
-  const mentionedIsIds = (normalized.match(/\bIS\s*[:\-]?\s*\d{1,5}(?:\s*\(Part\s*\d+\))?\b/gi) || []).map((m) =>
+  const mentionedIsIds = (normalized.match(/\bIS\s*[:\-]?\s*\d{1,5}(?:\s*\([Pp][Aa][Rr][Tt]\s*\d+\))?\b/g) || []).map((m) =>
     m.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()
   );
   const onlyMentionsPrimaryIdentity =
@@ -97,10 +98,10 @@ function checkLine(line: string, pkg: EvidencePackage, sourceMap: Map<string, So
   const allowedStdIds = new Set(pkg.standards.map((s) => s.id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()));
   if (pkg.primary_standard) allowedStdIds.add(pkg.primary_standard.id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase());
 
-  const isMatches = normalized.match(/\bIS\s*[:\-]?\s*\d{1,5}(?:\s*\(Part\s*\d+\))?\b/gi) || [];
+  const isMatches = normalized.match(/\bIS\s*[:\-]?\s*\d{1,5}(?:\s*\([Pp][Aa][Rr][Tt]\s*\d+\))?\b/g) || [];
   const citedRaw = validCitations.map((c) => sourceMap.get(c.replace(/[\[\]]/g, ""))?.text || "").join(" ");
   const citedIsIds = new Set(
-    (citedRaw.match(/\bIS\s*[:\-]?\s*\d{1,5}\b/gi) || []).map((m) => m.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())
+    (citedRaw.match(/\bIS\s*[:\-]?\s*\d{1,5}\b/g) || []).map((m) => m.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())
   );
   for (const raw of isMatches) {
     const cleanIs = raw.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
@@ -217,6 +218,38 @@ export function runTrustGateForGeneralQuery(rawText: string, language?: string):
   };
 }
 
+/** A bullet, a numbered item or a table row. */
+const BULLET_RE = /^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+|\|)/;
+const TABLE_RULE_RE = /^\s*\|[\s:|-]+\|?\s*$/;
+
+/**
+ * Models often cite a list or table once, on its last row or on the line that introduces it. The other rows then
+ * get the same label, so one source covers the whole list. They are still checked line by line afterwards:
+ * a figure that is not in that source is dropped as usual.
+ */
+function shareListCitations(lines: string[]): string[] {
+  const out = [...lines];
+  const labels = (l: string | undefined) => normalizeCitationBrackets(l ?? "").match(/\[S\d+\]/g) ?? [];
+  for (let i = 0; i < out.length; i++) {
+    if (!BULLET_RE.test(out[i])) continue;
+    let end = i;
+    while (end + 1 < out.length && BULLET_RE.test(out[end + 1])) end++;
+    let intro = i - 1;
+    while (intro >= 0 && !out[intro].trim()) intro--;
+    const shared = labels(out[end]).length > 0 ? labels(out[end]) : labels(out[intro]);
+    if (shared.length > 0) {
+      for (let j = i; j <= end; j++) {
+        if (labels(out[j]).length > 0 || TABLE_RULE_RE.test(out[j]) || TABLE_RULE_RE.test(out[j + 1] ?? "")) continue;
+        const row = out[j].trimEnd();
+        // In a table the label goes inside the last cell, so the row stays a valid row.
+        out[j] = /^\s*\|.*\|$/.test(row) ? `${row.slice(0, -1).trimEnd()} ${shared.join("")} |` : `${row} ${shared.join("")}`;
+      }
+    }
+    i = end;
+  }
+  return out;
+}
+
 export function runTrustGate(
   rawText: string,
   pkg?: EvidencePackage,
@@ -229,7 +262,7 @@ export function runTrustGate(
   const sourceMap = new Map(pkg.sources.map((s) => [s.label, s]));
   const dropped: Array<{ line: string; reason: string }> = [];
 
-  const lines = rawText.split("\n");
+  const lines = shareListCitations(rawText.split("\n"));
   const kept: string[] = [];
   let citationRequiringLines = 0;
   let citationRequiringKept = 0;
@@ -241,7 +274,7 @@ export function runTrustGate(
     const marker = line.match(/^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)/)?.[0] ?? "";
     const sentences = line
       .slice(marker.length)
-      .split(/(?<=[.!?।](?:\s*\[S\d+\])*)\s+(?=\S)/)
+      .split(/(?<=[.!?।](?:\s*\[S\d+\])*)(?<!\b(?:No|Nos|Fig|Cl)\.)\s+(?=\S)/) // "Amendment No. 2" is one sentence
       .map((s, i) => (i === 0 ? marker + s : s));
     const keptSentences: string[] = [];
     for (const sentence of sentences) {

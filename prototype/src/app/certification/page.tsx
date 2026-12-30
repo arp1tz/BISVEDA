@@ -23,7 +23,7 @@ interface SchemeGuide {
   badge: string;
   name: string;
   description: string;
-  legalBasis: string;
+  note: string;
   steps: Array<{ title: string; desc: string; form?: string }>;
   products: string[];
   ctaText: string;
@@ -33,80 +33,81 @@ interface SchemeGuide {
 const SCHEMES: SchemeGuide[] = [
   {
     id: "scheme-i",
-    badge: "Scheme I",
-    name: "ISI Mark (Product Certification Scheme)",
+    badge: "ISI Mark",
+    name: "ISI mark: what BISVEDA can help with",
     description:
-      "The premier third-party guarantee of product quality and safety in India. Manufacturers undergo factory audit and independent laboratory testing before being granted a CM/L licence to apply the Standard Mark.",
-    legalBasis: "BIS Act 2016, Section 13 & Mandatory Quality Control Orders (Section 16)",
+      "BISVEDA can find the standard for a helmet or toy, explain its tests from the document, and list labs that test to it. The licence itself is applied for on Manak Online.",
+    note:
+      "We do not hold the documents for the ISI mark licence process, its fees, or the list of products that need compulsory certification. Check those on bis.gov.in.",
     steps: [
       {
-        title: "1. Standard Identification & Lab Testing Setup",
-        desc: "Identify the applicable Indian Standard (e.g. IS 4151 for helmets, IS 9873 for toys) and set up mandatory in-house testing equipment.",
+        title: "Find the standard for your product",
+        desc: "Ask in chat or open the standards list. For example, IS 4151 covers motorcycle helmets and IS 9873 covers toys.",
       },
       {
-        title: "2. Online Application on Manak Online",
-        desc: "Submit Form V on Manak Online with factory layout, list of manufacturing machinery, test personnel credentials, and application fee.",
-        form: "Form V",
+        title: "Read what the standard tests",
+        desc: "Ask about mass, impact, penetration, small parts and other tests. Each answer shows the clause it came from.",
       },
       {
-        title: "3. Factory Audit & Verification Visit",
-        desc: "BIS inspecting officers visit the manufacturing premises to verify manufacturing capability, quality control system, and witness sample testing.",
+        title: "Find a testing lab",
+        desc: "The labs page lists BIS-recognised labs from the BIS LIMS directory, with the standard each one tests to.",
       },
       {
-        title: "4. Independent Sample Testing in BIS Lab",
-        desc: "Counter-samples drawn during factory audit are tested at BIS Central/Regional Labs or BIS-recognized LIMS laboratories.",
+        title: "Check a licence number format",
+        desc: "Type a CM/L number or upload a photo of the label. BISVEDA reads it and shows how to check it in the BIS Care app.",
       },
       {
-        title: "5. Grant of CM/L Licence",
-        desc: "Upon passing tests, BIS issues a unique 7 or 8-digit CM/L licence number authorizing use of the ISI mark on the product packaging.",
+        title: "Apply on the official portal",
+        desc: "Use Manak Online for the current licence steps, forms and fees.",
       },
     ],
     products: [
-      "Motorcycle Helmets (IS 4151 - Mandatory QCO)",
-      "Industrial Helmets (IS 2925)",
-      "Toys for children under 14 (IS 9873 & IS 15644 - Mandatory QCO)",
-      "Pressure Cookers, Gas Cylinders, Packaged Drinking Water",
+      "Motorcycle helmets (IS 4151)",
+      "Industrial safety helmets (IS 2925)",
+      "Toys (IS 9873 Part 1 and Part 3)",
+      "Electric toys (IS 15644)",
     ],
-    ctaText: "Check ISI Mark Compliance in Chat",
-    ctaQuery: "How do I get an ISI mark licence for manufacturing helmets or toys?",
+    ctaText: "Ask about a standard",
+    ctaQuery: "Which standard applies to motorcycle helmets?",
   },
   {
     id: "hallmarking",
-    badge: "Hallmarking Scheme",
-    name: "Precious Metals Hallmarking Scheme (IS 1417 & IS 15820)",
+    badge: "Hallmarking",
+    name: "Gold hallmarking: what BISVEDA can help with",
     description:
-      "Mandatory certification of the purity and fineness of gold and silver jewellery. Certified through laser-etched 6-digit Hallmark Unique Identification (HUID) at accredited Assaying & Hallmarking Centres.",
-    legalBasis: "Hallmarking Order under BIS Act 2016 (Mandatory in 350+ notified districts)",
+      "Draft the jeweller registration form, find a hallmarking centre near you, and look up gold grades and assay methods in the standards we hold.",
+    note:
+      "Our gold standard is IS 1417:1999 with its amendments. Hallmarking rules, including the marks required and the HUID, have changed since then. Check the current rules on bis.gov.in.",
     steps: [
       {
-        title: "1. Jeweller Registration (Form I)",
-        desc: "Jewellers apply for a Certificate of Registration on Manak Online under Form I. Registration is granted automatically upon submission.",
+        title: "Draft Form I",
+        desc: "Form I is the application for a Certificate of Registration to jewellers for sale of hallmarked articles. BISVEDA fills it with you and gives you an editable Word file.",
         form: "Form I",
       },
       {
-        title: "2. Submission to Recognized AHC",
-        desc: "Registered jewellers submit un-hallmarked gold articles to an accredited Assaying and Hallmarking Centre (AHC) recognized under IS 15820.",
+        title: "Apply on Manak Online",
+        desc: "BISVEDA does not submit the form. Use Manak Online for the application and current fees.",
       },
       {
-        title: "3. Assay Testing (XRF & Fire Assay)",
-        desc: "AHC draws samples and performs non-destructive XRF screening and referee cupellation fire assay under IS 1418 to verify purity fineness.",
+        title: "Find an Assaying and Hallmarking Centre",
+        desc: "Search operative centres from the Manak Online directory by city or near your location.",
       },
       {
-        title: "4. 6-Digit HUID Laser Engraving",
-        desc: "Upon meeting the purity grade (e.g. 22K916), the AHC laser-engraves the BIS triangle, purity mark, and a unique 6-digit HUID code.",
+        title: "Understand the assay",
+        desc: "IS 1418 gives the fire assay method for gold. IS 15820 sets the competence requirements for hallmarking centres.",
       },
       {
-        title: "5. Consumer Verification in BIS Care",
-        desc: "The HUID is synchronized with the central BIS database, allowing consumers to verify jeweller and purity details on the BIS Care app.",
+        title: "Check an HUID",
+        desc: "BISVEDA checks only that the code has six letters or digits. Enter it in the BIS Care app to check the actual article.",
       },
     ],
     products: [
-      "24K Gold Artefacts (24K995)",
-      "22K Gold Jewellery (22K916)",
-      "18K Gold Jewellery (18K750)",
-      "14K Gold Jewellery (14K585)",
+      "Gold grades and marking (IS 1417)",
+      "Fire assay of gold (IS 1418)",
+      "Hallmarking centres (IS 15820)",
+      "Jeweller registration (Form I)",
     ],
-    ctaText: "Draft Form I Jeweller Registration",
+    ctaText: "Draft Form I",
     ctaQuery: "I want to apply for BIS hallmarking registration for my jewellery shop",
   },
 ];
@@ -125,17 +126,15 @@ export default function CertificationPage() {
         <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-8 shadow-xs space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold text-[#E8710A] uppercase tracking-wider">
             <Award className="w-4 h-4" />
-            <span>Official Conformity Assessment Guidance</span>
+            <span>Certification help</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B2A4A] tracking-tight">
-            BIS Certification Schemes &amp; Regulatory Compliance
+            ISI mark and hallmarking
           </h1>
 
           <p className="text-sm text-[#64748B] max-w-3xl leading-relaxed">
-            The Bureau of Indian Standards operates statutory conformity assessment schemes ensuring consumer
-            safety, health, and national quality standards. Explore the step-by-step procedures for the
-            <strong> Scheme I (ISI Mark)</strong> and the <strong>Mandatory Hallmarking Scheme</strong>.
+            See what BISVEDA can help you with, and where to go on the official BIS sites for the rest.
           </p>
 
           {/* Scheme Switcher Tabs */}
@@ -149,7 +148,7 @@ export default function CertificationPage() {
                   : "text-[#64748B] border-transparent hover:text-[#0F172A]"
               }`}
             >
-              Scheme I: ISI Mark (Products)
+              ISI mark
             </button>
 
             <button
@@ -161,7 +160,7 @@ export default function CertificationPage() {
                   : "text-[#64748B] border-transparent hover:text-[#0F172A]"
               }`}
             >
-              Gold Hallmarking (IS 1417 &amp; Form I)
+              Gold hallmarking
             </button>
           </div>
         </div>
@@ -172,7 +171,7 @@ export default function CertificationPage() {
           <div className="lg:col-span-8 bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6">
             <div className="space-y-2">
               <span className="text-[11px] font-bold text-[#E8710A] uppercase tracking-wider">
-                {currentScheme.badge} Compliance Pathway
+                {currentScheme.badge}
               </span>
               <h2 className="text-xl font-bold text-[#0B2A4A]">
                 {currentScheme.name}
@@ -182,19 +181,19 @@ export default function CertificationPage() {
               </p>
             </div>
 
-            {/* Legal notification alert */}
+            {/* What we do not hold */}
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <strong>Statutory Basis: </strong>
-                <span>{currentScheme.legalBasis}</span>
+                <strong>Please note: </strong>
+                <span>{currentScheme.note}</span>
               </div>
             </div>
 
             {/* Step by step timeline */}
             <div className="space-y-4 pt-2">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Certification Steps:
+                What you can do
               </h3>
 
               <div className="space-y-4 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
@@ -226,7 +225,7 @@ export default function CertificationPage() {
             {/* CTA in chat */}
             <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-[#64748B]">
-                Have questions regarding your factory, outlet, or test requirements?
+                Have a question about a standard, a test or a lab?
               </div>
 
               <Link
@@ -245,7 +244,7 @@ export default function CertificationPage() {
             <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-3">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Indexed Products</span>
+                <span>Documents we hold</span>
               </h3>
 
               <ul className="space-y-2 text-xs text-[#0F172A]">
@@ -290,7 +289,7 @@ export default function CertificationPage() {
                   href="/standards"
                   className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors"
                 >
-                  <span className="font-semibold text-[#0B2A4A]">Indian Standards Catalogue</span>
+                  <span className="font-semibold text-[#0B2A4A]">Indian Standards list</span>
                   <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                 </Link>
 

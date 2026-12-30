@@ -9,6 +9,7 @@
  *        npm run kb:build -- --force-parse   (ignore the raw-parse cache)
  */
 
+import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import { loadEnv } from "./env";
@@ -56,6 +57,45 @@ async function embedAll(chunks: KbChunk[]) {
   process.stdout.write("\n");
 }
 
+interface TextCorrection {
+  chunk_id: string;
+  /** sha256 of the parsed text this replaces, so a re-parse that changes the chunk fails loudly. */
+  parsed_sha256: string;
+  clause: string;
+  clause_title: string;
+  page_start: number;
+  page_end: number;
+  verified_against: string;
+  text: string;
+}
+
+/**
+ * Replaces unreadable OCR text with a transcription checked by eye against the scanned page
+ * (data/kb/corrections.json). The chunk keeps its id; nothing is added that is not on the page
+ * (editorial insertions are in square brackets, tables are written out line by line).
+ */
+function applyCorrections(chunks: KbChunk[]) {
+  const file = path.join(KB_DIR, "corrections.json");
+  if (!fs.existsSync(file)) return;
+  const corrections = JSON.parse(fs.readFileSync(file, "utf-8")) as TextCorrection[];
+  for (const fix of corrections) {
+    const chunk = chunks.find((c) => c.chunk_id === fix.chunk_id);
+    if (!chunk) throw new Error(`corrections.json names a chunk that no longer exists: ${fix.chunk_id}`);
+    if (chunk.sha256 !== fix.parsed_sha256) {
+      throw new Error(`The parsed text of ${fix.chunk_id} changed since it was corrected. Re-check it against the PDF page.`);
+    }
+    chunk.clause = fix.clause;
+    chunk.clause_title = fix.clause_title;
+    chunk.breadcrumb = [chunk.breadcrumb[0], `${fix.clause} ${fix.clause_title}`];
+    chunk.page_start = fix.page_start;
+    chunk.page_end = fix.page_end;
+    chunk.text = fix.text;
+    chunk.tokens = Math.ceil(fix.text.length / 4);
+    chunk.sha256 = createHash("sha256").update(fix.text).digest("hex");
+  }
+  console.log(`\nApplied ${corrections.length} checked text corrections (corrections.json).`);
+}
+
 async function main() {
   console.log("=".repeat(70));
   console.log("BISVEDA — Knowledge Base Build");
@@ -79,6 +119,8 @@ async function main() {
     process.stdout.write(` ${chunks.length} chunks.\n`);
     allChunks.push(...chunks);
   }
+
+  applyCorrections(allChunks);
 
   console.log(`\nTotal chunks: ${allChunks.length}. Embedding (local bge-m3, cached by sha256 — first call loads the model)...`);
   await embedAll(allChunks);

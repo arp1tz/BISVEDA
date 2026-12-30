@@ -24,7 +24,12 @@ One conversational BIS assistant whose answers are cited only from the employee-
 - [x] P11: Landing attach/voice UX + working TTS + multilingual layer -> Status: Complete (+ attach menu with preview, Groq Whisper mic, hands-free voice chat, chunked read-aloud, language/script detection with English working query, localized replies, `eval:multi` 23/24)
 
 ## 🧠 Current Context & Active State
-- **Latest State (2026-11-12, new plan)**: Work now follows IMPLEMENTATION_ROADMAP.md (R0–R7) and ARCHITECTURE.md; this file and TODO.md are history up to P14.
+- **Latest State (2026-12-31, P17 demo blockers, branch `fix/demo-blockers`)**: seven failed demo questions fixed and re-asked with keys.
+  - Text: IS 4151 and IS 1417 scan errors corrected via `data/kb/corrections.json`; retrieval eval 52/84 -> 55/84, 0 regressions (baseline file not replaced).
+  - Trust gate: "916 is 22 carat" no longer read as "IS 22"; "Amendment No. 2" stays one sentence; one citation covers a whole list or table, each figure still checked.
+  - Chat: Form I drafting and phone/email, lab list only, uncovered products refused, hallmark edition note. Pages: /standards from the store, unsourced QCO claims removed, honest call message.
+  - Not tested: microphone, real phone call, PDF upload through to an answer. `eval:rag` and `eval:multi` not re-run.
+- **Earlier State (2026-11-12, new plan)**: Work now follows IMPLEMENTATION_ROADMAP.md (R0–R7) and ARCHITECTURE.md; this file and TODO.md are history up to P14.
   - R0 done: parser deps pinned (requirements.txt), embeddings pinned fp32, retrieval-only eval `npm run eval:retrieval` (95 cases, baseline in data/eval/results/retrieval-baseline.json; see PROJECT_CONTEXT §5a).
   - R1 done: Postgres 16 + pgvector in Docker (`npm run db:up`, `db:migrate`, `db:import -- --verify`); store.ts DB-backed via `await loadStore()`; retrieval identical to baseline on all 95 cases; build green.
   - TD-23 fixed: unique chunk ids (kb:build + db:import re-run); retrieval pass 47.6% → 61.9%, 0 regressions; new baseline saved.

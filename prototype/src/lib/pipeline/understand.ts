@@ -58,6 +58,11 @@ const WANTS_TO_REGISTER_RE =
   /\b(?:i\s+want|i\s+would\s+like|help\s+me|want\s+to|register\s+my|apply\s+for|draft|fill|start|mujhe|karna\s+hai|karni\s+hai|chahta|chahti|banana\s+hai)\b/i;
 
 /** An information question about Form I (what/which/how ...) rather than a request to draft it. */
+/** "Help me fill Form I", "draft form 1 for my shop": names the form and asks to do it, so no model is needed. */
+function asksToDraftFormI(message: string): boolean {
+  return /\bform\s*-?\s*(?:i|1)\b/i.test(message) && WANTS_TO_REGISTER_RE.test(message);
+}
+
 function isQuestionAboutForm(message: string): boolean {
   const m = message.trim();
   const asks = /^(?:what|which|how|why|when|who|is|are|does|do|can|kya|kaun|kaise|kitne)\b/i.test(m) || /\?\s*$/.test(m);
@@ -359,6 +364,7 @@ async function understandTurnInner(input: UnderstandInput): Promise<UnderstandRe
     if ((hasFormInputs && intent !== "find_ahc" && intent !== "find_labs") || (formInProgress && !leavesForm)) {
       intent = "form_i";
     }
+    if (asksToDraftFormI(`${input.message} ${englishInput}`)) intent = "form_i";
     // "What fields does Form I need?" asks about the form; only a request to register/draft (or an answer
     // while drafting) starts the drafting flow.
     const noFormYet = !input.formState || Object.keys(input.formState).length === 0;
@@ -391,6 +397,7 @@ async function understandTurnInner(input: UnderstandInput): Promise<UnderstandRe
 
   // LLM unavailable: deterministic fallback.
   const isForm =
+    asksToDraftFormI(`${input.message} ${englishInput}`) ||
     Object.keys(deterministicFormInputs).length > 0 || Boolean(input.formState && Object.keys(input.formState).length > 0);
   return {
     intent: isForm ? "form_i" : correctDirectoryIntent("kb_question", `${cleaned} ${englishInput}`),

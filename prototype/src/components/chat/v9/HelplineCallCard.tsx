@@ -19,9 +19,10 @@ interface HelplineCallCardProps {
 export function HelplineCallCard({ card }: HelplineCallCardProps) {
   const [phoneNumber, setPhoneNumber] = useState(card?.phone_number || "");
   const [loading, setLoading] = useState(false);
-  const [callStatus, setCallStatus] = useState<"idle" | "queued" | "failed">("idle");
+  const [callStatus, setCallStatus] = useState<"idle" | "queued" | "not_placed" | "failed">("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmedPhone, setConfirmedPhone] = useState("");
+  const [notice, setNotice] = useState("");
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.replace(/[^\d\s-]/g, "");
@@ -56,7 +57,8 @@ export function HelplineCallCard({ card }: HelplineCallCardProps) {
       }
 
       setConfirmedPhone(data.phone || phoneNumber);
-      setCallStatus("queued");
+      setNotice(data.message || "No call was placed.");
+      setCallStatus(data.placed === true ? "queued" : "not_placed");
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to initiate call.");
       setCallStatus("failed");
@@ -75,15 +77,20 @@ export function HelplineCallCard({ card }: HelplineCallCardProps) {
           </div>
           <div>
             <h4 className="text-xs font-bold text-[#0B2A4A]">BISVEDA Voice Helpline Call</h4>
-            <span className="text-[11px] text-slate-500">Multilingual Real-time Voice Interface</span>
+            <span className="text-[11px] text-slate-500">Ask by phone in Hindi or English</span>
           </div>
         </div>
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-          24x7 Live
-        </span>
       </div>
 
-      {callStatus === "queued" ? (
+      {callStatus === "not_placed" ? (
+        <div role="status" className="p-3.5 bg-amber-50 rounded-xl border border-amber-300 flex items-start gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#B45309]" />
+          <div className="space-y-1">
+            <span className="text-xs font-bold text-amber-950 block">No call was placed</span>
+            <span className="text-xs text-amber-900 block">{notice}</span>
+          </div>
+        </div>
+      ) : callStatus === "queued" ? (
         /* Queued Call Success Card */
         <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-center space-y-2">
           <div className="h-10 w-10 mx-auto rounded-full bg-emerald-600 text-white flex items-center justify-center animate-bounce shadow-sm">
@@ -155,7 +162,7 @@ export function HelplineCallCard({ card }: HelplineCallCardProps) {
 
           <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Official Bureau of Indian Standards Helpline • Toll-free</span>
+            <span>Your number is used only for this call request</span>
           </div>
         </form>
       )}

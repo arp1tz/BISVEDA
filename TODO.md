@@ -335,6 +335,10 @@ Goal: the retrieval plane the README describes, running: PostgreSQL 16 with pgve
 - [ ] Model gateway (D46): LiteLLM proxy in front of chat, intent and vision, with OpenRouter as the hosted provider (one managed key) and a self-hosted tier; keys in env only, model ids still env-configured; keep the evidence-only end of the chain.
 - [ ] On completion update the README layer table and architecture diagram (`○` to `●` for the data plane and rerank) and the measured table from a fresh run.
 
+## P17: Demo blockers — ✅ DONE
+- [x] P17.1 Fix the seven failed demo questions, the Standards page, QCO claims and the call message
+- [ ] P17.2 Publish the current IS 1417 edition and remove the hallmark edition note (needs the PDF)
+
 ## README maintenance rule
 Whenever a `○` component in `README.md` becomes real, flip it to `●` in the same commit as the feature. The README states prototype scope plainly but positively: say what runs, label the rest "next build phase", and don't narrate individual test results or limitations beyond that.
 

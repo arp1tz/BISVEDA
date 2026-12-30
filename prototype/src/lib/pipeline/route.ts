@@ -11,6 +11,7 @@
  *  - 'question': specific product or regulatory inquiry (flows to retrieval)
  */
 
+import { matchesProductTerms } from "../kb/store";
 import { NormalizedInput } from "./normalize";
 
 export type RouteOutcome =
@@ -72,6 +73,18 @@ export interface RouteOptions {
   skipGibberish?: boolean;
 }
 
+/** Words that can follow "for/to" without naming a product ("for my product", "for manufacturing in India"). */
+const NOT_A_PRODUCT_RE =
+  /^(?:an?|the|my|our|your|this|that|these|those|it|its|new|any|some|me|us|you|i|we|do|does|is|are|apply|applies|applicable|need|needed|required|get|obtain|sell|selling|sale|make|making|manufactur\w*|produc\w*|items?|goods|things?|business|company|factory|shop|import\w*|export\w*|use|using|and|or|to|for|in|of|on|under|india|indian|market|bis|isi|certif\w*|licen[cs]e|standards?|registration|here|please)$/i;
+
+/** True when the question names something after "for / to / cover", e.g. "which standard applies to pressure cookers". */
+function namesSomeProduct(q: string): boolean {
+  for (const m of q.matchAll(/\b(?:for|to|on|of|covers?|covering|sell|make|manufacture|import)\s+([a-z][a-z\s-]*)/gi)) {
+    if (m[1].split(/[\s-]+/).some((w) => w.length > 2 && !NOT_A_PRODUCT_RE.test(w))) return true;
+  }
+  return false;
+}
+
 /**
  * Routes ENGLISH working text (the caller passes the English translation for non-English turns).
  * Reply strings here are English; the caller localizes them into the user's language.
@@ -103,7 +116,7 @@ export function routeQuery(
       kind: "smalltalk",
       lang: input.detectedLanguage,
       reply:
-        "Hello! I am BISVEDA. I can help you find Indian Standards, check if BIS certification is mandatory, and locate recognized testing laboratories. Which product are you asking about?",
+        "Hello! I am BISVEDA. I can answer from Indian Standards on helmets, toys and gold hallmarking, and find BIS-recognised testing laboratories and hallmarking centres. Which product are you asking about?",
     };
   }
 
@@ -155,6 +168,9 @@ export function routeQuery(
 
   const hasSpecificProduct =
     /\b(?:helmets?|toys?|gold|jewellery|jewelry|hallmark\w*)\b/i.test(qLower) ||
+    matchesProductTerms(qLower) ||
+    // Another product is named: let it through, so the answer is "not in our documents", not "which product?".
+    namesSomeProduct(qLower) ||
     input.canonicalStandards.length > 0;
 
   if (isGenericRegulatoryQuery && !hasSpecificProduct && !hasActiveProductInContext) {

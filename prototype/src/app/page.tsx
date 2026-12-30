@@ -21,7 +21,7 @@ export default function HomePage() {
   const [isHelplineOpen, setIsHelplineOpen] = useState(false);
 
   const productPills = [
-    { label: "Helmets", query: "Which Indian Standard applies to motorcycle helmets and is it mandatory under QCO?" },
+    { label: "Helmets", query: "Which Indian Standard applies to motorcycle helmets and what does it cover?" },
     { label: "Toys", query: "What safety testing and mechanical requirements apply to toys under IS 9873?" },
     { label: "Gold Jewellery & Hallmarking", query: "What are the hallmarking requirements and pure gold grades under IS 1417?" },
     { label: "Form I", query: "How do I register my jewellery retail outlet for hallmarking using Form I?" },
@@ -30,8 +30,8 @@ export default function HomePage() {
   const actionCards = [
     {
       icon: BookOpen,
-      title: "Find standard & QCO",
-      desc: "Find the Indian Standard for your product and whether certification is required",
+      title: "Find a standard",
+      desc: "Find the Indian Standard for helmets, toys or gold, with the clause shown",
       query: "Which Indian Standard applies to protective helmets and toys?",
     },
     {

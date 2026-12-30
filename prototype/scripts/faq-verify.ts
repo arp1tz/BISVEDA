@@ -14,8 +14,10 @@ import { loadEnv } from "./kb/env";
 loadEnv();
 
 import { CANONICAL_FAQS, verifyFaqSources } from "../src/lib/pipeline/speedgate";
+import { loadStore } from "../src/lib/kb/store";
 
-function main() {
+async function main() {
+  await loadStore();
   console.log("=".repeat(78));
   console.log("  BISVEDA — FAQ source verification");
   console.log("=".repeat(78) + "\n");
@@ -54,4 +56,7 @@ function main() {
   console.log("\nPASS: every verified:true FAQ is backed by real KB text.");
 }
 
-main();
+main().then(() => process.exit(0), (err) => {
+  console.error(err);
+  process.exit(1);
+});

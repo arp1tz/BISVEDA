@@ -102,9 +102,9 @@ type Table = { en: string; hi: string; mr: string };
 
 const STATIC: Record<string, Table> = {
   greeting: {
-    en: "Hello! I am BISVEDA. I can help you find Indian Standards, check if BIS certification is mandatory, and locate recognized testing laboratories. Which product are you asking about?",
-    hi: "नमस्ते! मैं BISVEDA हूँ। आप भारतीय मानकों (Indian Standards), BIS प्रमाणीकरण (Certification) या परीक्षण प्रयोगशालाओं (Testing Labs) के बारे में पूछ सकते हैं। आप किस उत्पाद के बारे में जानना चाहते हैं?",
-    mr: "नमस्कार! मी BISVEDA आहे. मी तुम्हाला भारतीय मानके (Indian Standards) शोधण्यास, BIS प्रमाणन अनिवार्य आहे का ते तपासण्यास आणि मान्यताप्राप्त चाचणी प्रयोगशाळा शोधण्यास मदत करू शकतो. तुम्ही कोणत्या उत्पादनाबद्दल विचारत आहात?",
+    en: "Hello! I am BISVEDA. I can answer from Indian Standards on helmets, toys and gold hallmarking, and find BIS-recognised testing laboratories and hallmarking centres. Which product are you asking about?",
+    hi: "नमस्ते! मैं BISVEDA हूँ। मैं हेलमेट, खिलौनों और सोने की हॉलमार्किंग के भारतीय मानकों पर उत्तर दे सकता हूँ, और BIS मान्यता प्राप्त प्रयोगशालाएं व हॉलमार्किंग केंद्र खोज सकता हूँ। आप किस उत्पाद के बारे में जानना चाहते हैं?",
+    mr: "नमस्कार! मी BISVEDA आहे. मी हेल्मेट, खेळणी आणि सोन्याच्या हॉलमार्किंगच्या भारतीय मानकांवर उत्तरे देऊ शकतो, आणि BIS मान्यताप्राप्त चाचणी प्रयोगशाळा व हॉलमार्किंग केंद्रे शोधू शकतो. तुम्ही कोणत्या उत्पादनाबद्दल विचारत आहात?",
   },
   out_of_scope: {
     en: "This inquiry is outside the scope of the Bureau of Indian Standards (BIS) and Indian Standards. BISVEDA answers questions on Indian Standards for helmets, toys and gold hallmarking, and finds BIS-recognised labs and hallmarking centres.",
@@ -146,10 +146,15 @@ const STATIC: Record<string, Table> = {
     hi: "आप BISVEDA वॉयस हेल्पलाइन से सीधे फोन पर बात कर सकते हैं।",
     mr: "तुम्ही BISVEDA व्हॉइस हेल्पलाइनशी थेट फोनवर बोलू शकता.",
   },
+  hallmark_edition_note: {
+    en: "**Older edition:** this quotes IS 1417:1999 with its amendments, the edition in our documents. Hallmarking rules have changed since then, including the marks required and the HUID. For jewellery sold today, check the current marks on the official BIS Care app or bis.gov.in.",
+    hi: "**पुराना संस्करण:** यह जानकारी हमारे दस्तावेज़ों में मौजूद IS 1417:1999 (संशोधनों सहित) से है। उसके बाद हॉलमार्किंग के नियम बदल चुके हैं, जिनमें आवश्यक चिह्न और HUID शामिल हैं। आज बिकने वाले आभूषणों के लिए मौजूदा चिह्न आधिकारिक BIS Care ऐप या bis.gov.in पर देखें।",
+    mr: "**जुनी आवृत्ती:** ही माहिती आमच्या दस्तऐवजांमधील IS 1417:1999 (दुरुस्त्यांसह) मधून आहे. त्यानंतर हॉलमार्किंगचे नियम बदलले आहेत, त्यात आवश्यक चिन्हे आणि HUID यांचा समावेश आहे. आज विकल्या जाणाऱ्या दागिन्यांसाठी सध्याची चिन्हे अधिकृत BIS Care ॲप किंवा bis.gov.in वर पाहा.",
+  },
   helpline_text: {
-    en: "### Speak with BISVEDA on Call\n\nYou can speak directly with our AI voice assistant over telephone regarding Indian Standards, ISI mark verification, QCO requirements, or testing laboratories.\n\nPlease enter your **10-digit mobile number** below. You will receive a call shortly.",
-    hi: "### BISVEDA वॉयस हेल्पलाइन सहायता\n\nआप भारतीय मानकों, ISI मार्क सत्यापन, QCO अनिवार्यताओं अथवा परीक्षण प्रयोगशालाओं के संबंध में सीधे फोन कॉल पर हमारे AI वॉयस सहायक से बात कर सकते हैं।\n\nकृपया नीचे अपना **10-अंकीय मोबाइल नंबर** दर्ज करें। आपको कुछ ही क्षणों में कॉल प्राप्त होगी।",
-    mr: "### BISVEDA व्हॉइस हेल्पलाइन सहाय्य\n\nभारतीय मानके, ISI मार्क पडताळणी, QCO आवश्यकता किंवा चाचणी प्रयोगशाळा यांबाबत तुम्ही आमच्या AI व्हॉइस सहाय्यकाशी थेट फोन कॉलवर बोलू शकता.\n\nकृपया खाली तुमचा **10-अंकी मोबाइल नंबर** टाका. तुम्हाला थोड्याच वेळात कॉल येईल.",
+    en: "### Speak with BISVEDA on Call\n\nYou can speak directly with our AI voice assistant over telephone about Indian Standards on helmets, toys and gold hallmarking, or testing laboratories.\n\nEnter your **10-digit mobile number** below to request a call.",
+    hi: "### BISVEDA वॉयस हेल्पलाइन सहायता\n\nआप हेलमेट, खिलौनों और सोने की हॉलमार्किंग के भारतीय मानकों अथवा परीक्षण प्रयोगशालाओं के संबंध में सीधे फोन कॉल पर हमारे AI वॉयस सहायक से बात कर सकते हैं।\n\nकॉल का अनुरोध करने के लिए नीचे अपना **10-अंकीय मोबाइल नंबर** दर्ज करें।",
+    mr: "### BISVEDA व्हॉइस हेल्पलाइन सहाय्य\n\nहेल्मेट, खेळणी आणि सोन्याच्या हॉलमार्किंगची भारतीय मानके किंवा चाचणी प्रयोगशाळा यांबाबत तुम्ही आमच्या AI व्हॉइस सहाय्यकाशी थेट फोन कॉलवर बोलू शकता.\n\nकॉलची विनंती करण्यासाठी खाली तुमचा **10-अंकी मोबाइल नंबर** टाका.",
   },
 };
 

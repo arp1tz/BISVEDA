@@ -127,7 +127,7 @@ export function SourceDrawer({
             </a>
           ) : (
             <div className="text-center text-[11px] text-[#64748B] italic">
-              Official gazette archive reference
+              Source document
             </div>
           )}
         </div>

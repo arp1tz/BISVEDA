@@ -541,11 +541,11 @@ function ChatWorkspaceInner() {
                     Official BIS Standards &amp; Certification Assistant
                   </h2>
                   <p className="text-sm text-[#64748B] max-w-md mx-auto leading-relaxed">
-                    Ask about mandatory Quality Control Orders, testing laboratories, standard numbers, or certification procedures.
+                    Ask about Indian Standards for helmets, toys and gold, testing laboratories, hallmarking centres or Form I.
                   </p>
                   <div className="pt-4 flex flex-wrap justify-center gap-2">
                     {[
-                      "Is BIS mandatory for helmets under QCO?",
+                      "Which standard applies to motorcycle helmets?",
                       "Find toy testing labs for IS 9873",
                       "Gold jewellery hallmarking IS 1417",
                       "Register jewellery shop Form I",

@@ -76,6 +76,7 @@ export const CANONICAL_FAQS: CanonicalFaqEntry[] = [
     verified: true,
     triggers: [
       /\bwhat\s+(?:is|are)\s+(?:bis\s+)?hallmarking\b/i,
+      /\bwhat\s+(?:is|does)\s+(?:an?\s+|the\s+)?(?:bis\s+)?hallmark(?:ing)?(?:\s+(?:mean|on|for|of|in)\b|\W*$)/i,
       /\bdefine\s+hallmarking\b/i,
       /\bhallmarking\s+(?:meaning|definition|concept|kya\s+hai)\b/i,
       /\bhallmarking\s+explained\b/i,
