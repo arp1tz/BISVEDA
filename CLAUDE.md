@@ -27,7 +27,7 @@ Read other files only when a task names them. Reference earlier reads instead of
 ## Architecture
 ```
 XL  "/" home · "/chat/[id]" single conversation · "/admin" dashboard · "/form-i/print"
-L1  api/chat (SSE: stage | response | error)
+L1  api/chat (SSE: stage | partial | response | error) · api/stt, api/tts (Sarvam, server-side key)
 L4a pipeline/understand.ts   language+script, English working query, intent (Groq JSON; lexicon fallback); lib/i18n.ts localizes replies
 L5  tools/: kb_search · labs · ahc · hallmark · mark_check · form_i ; lib/vision.ts (Gemini)
 L4b pipeline/retrieve.ts     exact + BM25 + dense + graph → RRF(k=60) → calibrated floor → [S#] package
@@ -43,7 +43,7 @@ L0/L2 scripts/kb, scripts/directory  (offline)
 - Every knowledge-base answer carries `[S#]` citations, and the trust gate is authoritative.
 - Never declare a mark, licence or HUID valid or genuine. Show the format check plus the BIS Care app / Manak Online route.
 - Vision and OCR output is `user_provided` evidence and is never cited as `[S#]`.
-- Model ids come from env only (`GROQ_CHAT_MODEL`, `GROQ_FAST_MODEL`, `GROQ_STT_MODEL`, `GEMINI_VISION_MODEL`, `EMBED_MODEL`). Embeddings are local bge-m3 (`Xenova/bge-m3` via transformers.js, 1024-dim) — no hosted embedding API, no hash or placeholder embeddings.
+- Model ids come from env only (`GROQ_CHAT_MODEL`, `GROQ_FAST_MODEL`, `GROQ_STT_MODEL`, `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `GEMINI_VISION_MODEL`, `EMBED_MODEL`). Embeddings are local bge-m3 (`Xenova/bge-m3` via transformers.js, 1024-dim) — no hosted embedding API, no hash or placeholder embeddings.
 - Emit only the stage events that actually ran.
 - Don't use these words in user-facing text: statutory, sovereign, NotebookLM, corpus boundary, zero-shot, provenance, "Axiom".
 

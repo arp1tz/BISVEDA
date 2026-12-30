@@ -17,6 +17,8 @@ interface ComposerProps {
   /** Voice input is owned by the chat page (so it can run the hands-free loop). Omit to hide the mic. */
   voiceState?: VoiceInputState;
   onMicClick?: () => void;
+  /** An answer is being read aloud, so the mic works even while the rest of it is still being written. */
+  canInterrupt?: boolean;
 }
 
 export function Composer({
@@ -25,6 +27,7 @@ export function Composer({
   placeholder = "Ask a follow-up… e.g. which labs can test this?",
   voiceState = "idle",
   onMicClick,
+  canInterrupt = false,
 }: ComposerProps) {
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<AttachmentItem | null>(null);
@@ -81,7 +84,7 @@ export function Composer({
         <AttachMenu onFile={handleAttachFile} disabled={isLoading} direction="up" className="mb-0.5" />
 
         {/* Microphone (speech-to-text via the chat page's voice hook) */}
-        {onMicClick && <VoiceMicButton state={voiceState} onClick={onMicClick} disabled={isLoading} className="mb-0.5" />}
+        {onMicClick && <VoiceMicButton state={voiceState} onClick={onMicClick} disabled={isLoading && !canInterrupt} className="mb-0.5" />}
 
         {/* Text Input Area */}
         <textarea

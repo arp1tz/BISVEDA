@@ -114,6 +114,8 @@ export interface UnderstandInput {
    * already typed in another language keeps replying in that language, as before.
    */
   preferredLanguage?: string;
+  /** Language the speech service heard, for a spoken question. */
+  spokenLanguage?: string;
 }
 
 export interface UnderstandResult {
@@ -218,7 +220,10 @@ async function callIntentLlm(input: UnderstandInput): Promise<LlmParsed | null> 
 }
 
 /** Language tag: LLM answer wins, except a definite native script is never downgraded to English. */
-function resolveLanguage(det: LanguageInfo, llm: LlmParsed | null): string {
+function resolveLanguage(det: LanguageInfo, llm: LlmParsed | null, spoken?: string): string {
+  // Hindi and Marathi share a script, and a short or misheard sentence can look like either. The speech
+  // service heard the pronunciation, so for a spoken question it decides between them.
+  if ((spoken === "hi" || spoken === "mr") && det.script === "native" && ["hi", "mr"].includes(det.language)) return spoken;
   if (!llm) return det.tag;
   const fromLlm = coerceLanguageTag(llm.language, llm.script, det.tag);
   if (baseLanguage(fromLlm) === "en" && det.indicEvidence) return det.tag;
@@ -258,7 +263,7 @@ async function understandTurnInner(input: UnderstandInput): Promise<UnderstandRe
     llmTried = true;
   }
 
-  const lang = resolveLanguage(det, llm);
+  const lang = resolveLanguage(det, llm, input.spokenLanguage);
   const nonEnglish = baseLanguage(lang) !== "en";
 
   const llmEnglish = typeof llm?.english_query === "string" ? llm.english_query.trim() : "";

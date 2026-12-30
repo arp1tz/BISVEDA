@@ -29,6 +29,8 @@ export interface GroqChatOptions {
   maxTokens?: number;
   jsonMode?: boolean;
   timeoutMs?: number;
+  /** Streams the reply: called with all the text so far each time more arrives. */
+  onText?: (textSoFar: string) => void;
 }
 
 /**
@@ -36,11 +38,22 @@ export interface GroqChatOptions {
  * failure (missing key, HTTP error, empty response) — callers decide the
  * fallback (evidence-only template, regex-based understanding, etc.).
  */
+/** When the main model's daily or hourly allowance is used up, the time it is worth trying again. */
+let chatModelBackAt = 0;
+
+/** Reads Groq's "Please try again in 562.5ms / 5.9s / 14m24s". */
+function retryDelayMs(errText: string): number | undefined {
+  const m = errText.match(/try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i);
+  if (!m || !(m[1] || m[2] || m[3])) return undefined;
+  const last = parseFloat(m[3] ?? "0") * (m[4]?.toLowerCase() === "ms" ? 1 : 1000);
+  return Math.ceil(Number(m[1] ?? 0) * 3_600_000 + Number(m[2] ?? 0) * 60_000 + last) + 250;
+}
+
 export async function groqChat(messages: ChatMessage[], opts: GroqChatOptions = {}): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("GROQ_API_KEY is not set.");
 
-  const model = opts.model === "fast" ? GROQ_FAST_MODEL : GROQ_CHAT_MODEL;
+  const model = opts.model === "fast" || Date.now() < chatModelBackAt ? GROQ_FAST_MODEL : GROQ_CHAT_MODEL;
   const body: Record<string, unknown> = {
     model,
     messages,
@@ -53,6 +66,7 @@ export async function groqChat(messages: ChatMessage[], opts: GroqChatOptions = 
   // budget reasoning and returned the single visible word "IS". Capping
   // effort to "low" leaves real budget for the actual answer.
   body.reasoning_effort = "low";
+  if (opts.onText) body.stream = true;
 
   // Free-tier Groq limits tokens per minute; on a 429 the response says how long to wait
   // ("Please try again in 562.5ms" / "5.9s"). Wait that long (capped) and retry, so a busy
@@ -67,9 +81,15 @@ export async function groqChat(messages: ChatMessage[], opts: GroqChatOptions = 
     });
     if (res.status !== 429 || attempt === 2) break;
     const errText = await res.clone().text().catch(() => "");
-    const m = errText.match(/try again in ([\d.]+)\s*(ms|s)\b/i);
-    const waitMs = m ? Math.ceil(parseFloat(m[1]) * (m[2].toLowerCase() === "ms" ? 1 : 1000)) + 250 : 2000;
-    if (waitMs > 9000) break;
+    const waitMs = retryDelayMs(errText) ?? 2000;
+    if (waitMs > 9000) {
+      if (body.model === GROQ_FAST_MODEL) break;
+      // Each model has its own allowance, and the trust gate checks whichever one answers.
+      console.warn(`[llm] ${body.model} is out of quota for ${Math.round(waitMs / 1000)} s; using ${GROQ_FAST_MODEL}.`);
+      chatModelBackAt = Date.now() + waitMs;
+      body.model = GROQ_FAST_MODEL;
+      continue;
+    }
     await new Promise((r) => setTimeout(r, waitMs));
   }
 
@@ -78,12 +98,52 @@ export async function groqChat(messages: ChatMessage[], opts: GroqChatOptions = 
     throw new Error(`Groq chat HTTP ${res?.status}: ${errBody.slice(0, 300)}`);
   }
 
+  if (opts.onText) return readChatStream(res, opts.onText);
+
   const data = await res.json();
   const content = data.choices?.[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) {
     throw new Error("Groq chat returned an empty response.");
   }
   return content;
+}
+
+/** Reads an OpenAI-style event stream and returns the whole reply. */
+async function readChatStream(res: Response, onText: (textSoFar: string) => void): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error("Groq chat returned no stream.");
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let text = "";
+  let finished = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    let grew = false;
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") {
+        finished = true;
+        continue;
+      }
+      const event = JSON.parse(payload);
+      if (event.error) throw new Error(`Groq chat stream error: ${event.error.message ?? "unknown"}`);
+      const piece = event.choices?.[0]?.delta?.content;
+      if (event.choices?.[0]?.finish_reason) finished = true;
+      if (typeof piece === "string" && piece) {
+        text += piece;
+        grew = true;
+      }
+    }
+    if (grew) onText(text);
+  }
+  if (!finished) throw new Error("Groq chat stream ended early.");
+  if (!text.trim()) throw new Error("Groq chat returned an empty response.");
+  return text;
 }
 
 /** Convenience: calls groqChat with jsonMode and parses the result. Throws on invalid JSON. */

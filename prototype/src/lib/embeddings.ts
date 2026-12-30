@@ -25,13 +25,17 @@ const EMBED_DTYPE = (process.env.EMBED_DTYPE || "fp32") as "fp32" | "fp16" | "q8
 /** Identifies the vector space; stored with every embedded version so vectors from different models/dtypes never mix. */
 export const EMBED_MODEL_TAG = `${MODEL_ID}@${EMBED_DTYPE}`;
 
-let extractorPromise: Promise<FeatureExtractionPipeline> | null = null;
+/**
+ * One model per process. Next.js bundles this file separately for each route and for the start-up code, so a
+ * plain module variable would load the model once per bundle, and the start-up warm-up would not help chat.
+ */
+const shared = globalThis as unknown as { __bisvedaExtractor?: Promise<FeatureExtractionPipeline> };
 
 function getExtractor(): Promise<FeatureExtractionPipeline> {
-  if (!extractorPromise) {
-    extractorPromise = pipeline("feature-extraction", MODEL_ID, { dtype: EMBED_DTYPE }) as unknown as Promise<FeatureExtractionPipeline>;
+  if (!shared.__bisvedaExtractor) {
+    shared.__bisvedaExtractor = pipeline("feature-extraction", MODEL_ID, { dtype: EMBED_DTYPE }) as unknown as Promise<FeatureExtractionPipeline>;
   }
-  return extractorPromise;
+  return shared.__bisvedaExtractor;
 }
 
 /**

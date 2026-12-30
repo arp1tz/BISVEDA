@@ -58,7 +58,7 @@ export default function HomePage() {
     }
   };
 
-  const handleSearch = (searchQuery: string, opts: { voice?: boolean } = {}) => {
+  const handleSearch = (searchQuery: string, opts: { voice?: boolean; language?: string } = {}) => {
     const q = searchQuery.trim();
     if (!q && !attachment) return;
     const conversationId = `conv-${Date.now()}`;
@@ -78,16 +78,16 @@ export default function HomePage() {
       }
     }
 
-    const params = [q ? `q=${encodeURIComponent(q)}` : "", opts.voice ? "voice=1" : ""].filter(Boolean).join("&");
+    const params = [q ? `q=${encodeURIComponent(q)}` : "", opts.voice ? "voice=1" : "", opts.language ? `lang=${opts.language}` : ""].filter(Boolean).join("&");
     router.push(`/chat/${conversationId}${params ? `?${params}` : ""}`);
   };
 
   // Voice: speak → transcript is sent straight away and the chat opens in hands-free mode.
   const voice = useVoiceInput({
-    onTranscript: (text) => {
+    onTranscript: (text, language) => {
       setVoiceError(null);
       setQuery(text);
-      handleSearch(text, { voice: true });
+      handleSearch(text, { voice: true, language });
     },
     onError: (message) => setVoiceError(message),
   });

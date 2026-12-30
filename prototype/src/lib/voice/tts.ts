@@ -1,7 +1,8 @@
 /**
  * BISVEDA — Text-to-speech (lib/voice/tts.ts, P11.3)
  *
- * Wraps the browser's speechSynthesis so read-aloud actually works:
+ * Reads answers aloud with a natural Indian voice from /api/tts, and falls back to the voices installed on
+ * the device (speechSynthesis) when that service is missing, fails or has no voice for the language. For those:
  *  - waits for the (asynchronously loaded) voice list and picks a real voice for the reply language;
  *  - cleans the text (no [S1], markdown, emoji or URLs read out);
  *  - speaks in sentence-sized chunks, because Chrome silently stops long utterances after ~15 s;
@@ -131,7 +132,7 @@ export async function pickVoice(tag: string | undefined): Promise<{ voice: Speec
 }
 
 /** Removes everything that shouldn't be read aloud. */
-export function cleanForSpeech(text: string, roman = false): string {
+export function cleanForSpeech(text: string): string {
   let t = text || "";
   t = t.replace(/\[S\d+\]/g, "");
   t = t.replace(/【S\d+】/g, "");
@@ -145,11 +146,14 @@ export function cleanForSpeech(text: string, roman = false): string {
   t = t.replace(/^\s*>\s?/gm, "");
   t = t.replace(/\p{Extended_Pictographic}/gu, "");
   t = t.replace(/[✓✔✅→←•|]/g, " ");
-  // "IS 4151" reads better as "I S 4151" for English voices.
-  if (roman) t = t.replace(/\bIS\s+(\d)/g, "I S $1");
   t = t.replace(/\s*\n+\s*/g, ". ").replace(/\s{2,}/g, " ");
-  t = t.replace(/\s+([.,;:!?।॥])/g, "$1").replace(/([.!?।॥])\s*\./g, "$1").replace(/\.{2,}/g, ".");
+  t = t.replace(/\s+([.,;:!?।॥])/g, "$1").replace(/([.!?:।॥])\s*\./g, "$1").replace(/\.{2,}/g, ".");
   return t.trim();
+}
+
+/** Device voices read "IS 4151" as the word "is"; "I S 4151" comes out right. */
+function spellStandardIds(text: string): string {
+  return text.replace(/\bIS\s+(\d)/g, "I S $1");
 }
 
 /** Splits into chunks of at most `maxLen` characters, preferring sentence and then comma boundaries. */
@@ -223,8 +227,13 @@ export function onSpeakingChange(cb: (speaking: boolean, owner: string | undefin
   };
 }
 
+/** Stops the audio of whatever is being read now. */
+let stopCurrent: (() => void) | undefined;
+
 export function stopSpeaking(): void {
   runToken++;
+  stopCurrent?.();
+  stopCurrent = undefined;
   if (isTtsSupported()) window.speechSynthesis.cancel();
   setSpeaking(false, undefined);
 }
@@ -235,31 +244,168 @@ export interface SpeakOptions {
 }
 
 /**
- * Reads `text` aloud in the reply language. Resolves when finished, interrupted (a newer speak()/stop()),
- * or when it can't speak. Never throws.
+ * The voice service is skipped for a while after it fails, so one outage doesn't add a wait to every sentence.
+ * Languages it has no voice for are remembered for the whole visit.
  */
-export async function speak(text: string, tag: string | undefined, opts: SpeakOptions = {}): Promise<SpeakResult> {
-  if (!isTtsSupported()) return { ok: false, reason: "unsupported" };
+let serviceDownUntil = 0;
+const noServiceVoice = new Set<string>();
 
-  const { bcp47, base, roman } = speechLangFor(tag);
-  const chunks = splitForSpeech(cleanForSpeech(text, roman || base === "en"));
-  if (chunks.length === 0) return { ok: true };
+/** Audio that may still be arriving. */
+interface Clip {
+  chunks: Uint8Array<ArrayBuffer>[];
+  complete: boolean;
+  /** Called when a chunk arrives and when the clip is complete. */
+  onChange?: () => void;
+}
 
-  const myToken = ++runToken;
-  window.speechSynthesis.cancel();
-
-  const { voice } = await pickVoice(tag);
-  if (myToken !== runToken) return { ok: true, interrupted: true };
-  if (!voice && base !== "en") {
-    setSpeaking(false, undefined);
-    return { ok: false, reason: "no_voice", language: base };
+/** Natural voice from /api/tts, or null when the device's own voices should be used instead. */
+async function fetchServiceAudio(text: string, tag: string | undefined, signal: AbortSignal): Promise<Clip | null> {
+  const key = tag || "en";
+  if (Date.now() < serviceDownUntil || noServiceVoice.has(key)) return null;
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language: key }),
+      signal,
+    });
+    if (res.status === 503) noServiceVoice.add(key);
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const first = await reader.read();
+    if (first.done) throw new Error("empty audio");
+    const clip: Clip = { chunks: [first.value], complete: false };
+    void (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          clip.chunks.push(value);
+          clip.onChange?.();
+        }
+      } catch {
+        // Connection lost or stopped: play what arrived.
+      }
+      clip.complete = true;
+      clip.onChange?.();
+    })();
+    return clip;
+  } catch {
+    if (!signal.aborted && !noServiceVoice.has(key)) serviceDownUntil = Date.now() + 60_000;
+    return null;
   }
+}
 
-  setSpeaking(true, opts.owner);
+/** A URL that can start playing before the clip is complete, where the browser supports that for MP3. */
+async function clipUrl(clip: Clip): Promise<string> {
+  if (clip.complete || typeof MediaSource === "undefined" || !MediaSource.isTypeSupported("audio/mpeg")) {
+    if (!clip.complete) {
+      await new Promise<void>((resolve) => {
+        clip.onChange = () => clip.complete && resolve();
+      });
+    }
+    return URL.createObjectURL(new Blob(clip.chunks, { type: "audio/mpeg" }));
+  }
+  const source = new MediaSource();
+  source.addEventListener(
+    "sourceopen",
+    () => {
+      const buffer = source.addSourceBuffer("audio/mpeg");
+      let sent = 0;
+      const pump = () => {
+        if (buffer.updating || source.readyState !== "open") return;
+        if (sent < clip.chunks.length) buffer.appendBuffer(clip.chunks[sent++]);
+        else if (clip.complete) source.endOfStream();
+      };
+      buffer.addEventListener("updateend", pump);
+      clip.onChange = pump;
+      pump();
+    },
+    { once: true }
+  );
+  return URL.createObjectURL(source);
+}
+
+/** One audio element for the page: browsers allow it to keep playing after the first tap. */
+let player: HTMLAudioElement | null = null;
+
+type CapturableAudio = HTMLAudioElement & { captureStream?: () => MediaStream };
+
+let meterContext: AudioContext | undefined;
+let meter: { analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; disconnect: () => void } | undefined;
+
+/** Measures what the player is playing, without changing how it sounds. */
+function startMeter(audio: CapturableAudio): void {
+  stopMeter();
+  try {
+    const stream = audio.captureStream?.();
+    if (!stream?.getAudioTracks().length) return;
+    meterContext ??= new AudioContext();
+    void meterContext.resume();
+    const source = meterContext.createMediaStreamSource(stream);
+    const analyser = meterContext.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    meter = { analyser, samples: new Float32Array(analyser.fftSize), disconnect: () => source.disconnect() };
+  } catch {
+    // Not supported here: the interruption detector then uses a fixed level.
+  }
+}
+
+function stopMeter(): void {
+  meter?.disconnect();
+  meter = undefined;
+}
+
+/**
+ * How loud the answer is playing right now (0 to 1), or null when it can't be measured (device voices, or a
+ * browser without captureStream). Lets the mic tell the answer coming back through it from the user talking.
+ */
+export function playbackLevel(): number | null {
+  if (!meter) return typeof window !== "undefined" && window.speechSynthesis?.speaking ? null : player && !player.paused ? null : 0;
+  meter.analyser.getFloatTimeDomainData(meter.samples);
+  let sum = 0;
+  for (const v of meter.samples) sum += v * v;
+  // All zeros while playing means the browser is not handing us the sound, not that the answer is silent.
+  return sum === 0 && player && !player.paused ? null : Math.sqrt(sum / meter.samples.length);
+}
+
+async function playClip(clip: Clip, signal: AbortSignal): Promise<"done" | "error"> {
+  player ??= new Audio();
+  const audio = player;
+  const url = await clipUrl(clip);
+  const outcome = await new Promise<"done" | "error">((resolve) => {
+    if (signal.aborted) return resolve("done");
+    const end = (result: "done" | "error") => {
+      audio.onended = audio.onerror = audio.onplaying = null;
+      stopMeter();
+      signal.removeEventListener("abort", stop);
+      resolve(result);
+    };
+    const stop = () => {
+      audio.pause();
+      end("done");
+    };
+    audio.onended = () => end("done");
+    audio.onerror = () => end("error");
+    audio.onplaying = () => startMeter(audio);
+    signal.addEventListener("abort", stop);
+    audio.src = url;
+    audio.play().catch(() => (signal.aborted ? undefined : end("error")));
+  });
+  clip.onChange = undefined;
+  URL.revokeObjectURL(url);
+  return outcome;
+}
+
+async function playWithDeviceVoice(text: string, tag: string | undefined, signal: AbortSignal): Promise<SpeakResult> {
+  if (!isTtsSupported()) return { ok: false, reason: "unsupported" };
+  const { bcp47, base, roman } = speechLangFor(tag);
+  const { voice } = await pickVoice(tag);
+  if (!voice && base !== "en") return { ok: false, reason: "no_voice", language: base };
   const synth = window.speechSynthesis;
-
-  for (const chunk of chunks) {
-    if (myToken !== runToken) return { ok: true, interrupted: true };
+  for (const chunk of splitForSpeech(roman || base === "en" ? spellStandardIds(text) : text)) {
+    if (signal.aborted) break;
     const outcome = await new Promise<"done" | "error">((resolve) => {
       const u = new SpeechSynthesisUtterance(chunk);
       u.lang = voice?.lang || bcp47;
@@ -269,13 +415,109 @@ export async function speak(text: string, tag: string | undefined, opts: SpeakOp
       u.onerror = (e) => resolve(e.error === "canceled" || e.error === "interrupted" ? "done" : "error");
       synth.speak(u);
     });
-    if (myToken !== runToken) return { ok: true, interrupted: true };
-    if (outcome === "error") {
-      setSpeaking(false, undefined);
-      return { ok: false, reason: "error" };
-    }
+    if (outcome === "error") return { ok: false, reason: "error" };
   }
-
-  if (myToken === runToken) setSpeaking(false, undefined);
   return { ok: true };
+}
+
+/** Longest piece sent to the voice service at once. The first piece is one sentence, so speech starts early. */
+const PIECE_CHARS = 280;
+
+export interface LiveSpeech {
+  /** Pass the answer so far. Sentences not read yet are added to the queue. */
+  update: (textSoFar: string) => void;
+  /** Pass the finished answer. Resolves when it has been read, or when it was interrupted. */
+  finish: (finalText: string) => Promise<SpeakResult>;
+}
+
+/**
+ * Reads an answer aloud while it is still being written. The next piece is fetched while the current one plays,
+ * so there is no gap between them. A new call replaces whatever was being read.
+ */
+export function startSpeaking(tag: string | undefined, opts: SpeakOptions = {}): LiveSpeech {
+  stopSpeaking();
+  const myToken = runToken;
+  const abort = new AbortController();
+  stopCurrent = () => abort.abort();
+
+  const read = new Set<string>();
+  const queue: string[] = [];
+  let ended = false;
+  let wake: (() => void) | undefined;
+  let result: SpeakResult = { ok: true };
+
+  const add = (text: string) => {
+    for (const sentence of splitForSpeech(cleanForSpeech(text), PIECE_CHARS)) {
+      // The same sentence can arrive first without and later with its full stop.
+      const key = sentence.replace(/[\s.,:;।]+$/u, "");
+      if (!key || read.has(key)) continue;
+      read.add(key);
+      queue.push(sentence);
+    }
+    wake?.();
+  };
+
+  /** One sentence at first, then as many as fit. */
+  let taken = 0;
+  const takePiece = (): string | undefined => {
+    let piece = queue.shift();
+    if (piece !== undefined && taken++ > 0) {
+      while (queue.length > 0 && piece.length + queue[0].length < PIECE_CHARS) piece += ` ${queue.shift()}`;
+    }
+    return piece;
+  };
+
+  const run = async () => {
+    type Prepared = { text: string; audio: Promise<Clip | null> };
+    const prepare = (): Prepared | undefined => {
+      const text = takePiece();
+      return text === undefined ? undefined : { text, audio: fetchServiceAudio(text, tag, abort.signal) };
+    };
+    let next: Prepared | undefined;
+    while (myToken === runToken) {
+      const current = next ?? prepare();
+      next = undefined;
+      if (!current) {
+        if (ended) break;
+        await new Promise<void>((resolve) => (wake = resolve));
+        continue;
+      }
+      setSpeaking(true, opts.owner);
+      const clip = await current.audio;
+      if (myToken !== runToken) break;
+      next = prepare();
+      let outcome: SpeakResult = { ok: true };
+      if (clip) {
+        const played = await playClip(clip, abort.signal);
+        if (played === "error") outcome = await playWithDeviceVoice(current.text, tag, abort.signal);
+      } else {
+        outcome = await playWithDeviceVoice(current.text, tag, abort.signal);
+      }
+      if (!outcome.ok) {
+        result = outcome;
+        break;
+      }
+    }
+    if (myToken === runToken) setSpeaking(false, undefined);
+    else result = { ok: true, interrupted: true };
+  };
+  abort.signal.addEventListener("abort", () => wake?.());
+  const running = run();
+
+  return {
+    update: (text) => {
+      if (myToken === runToken) add(text);
+    },
+    finish: (text) => {
+      if (myToken === runToken) add(text);
+      ended = true;
+      wake?.();
+      return running.then(() => result);
+    },
+  };
+}
+
+/** Reads `text` aloud in the reply language. Resolves when finished or interrupted. Never throws. */
+export function speak(text: string, tag: string | undefined, opts: SpeakOptions = {}): Promise<SpeakResult> {
+  return startSpeaking(tag, opts).finish(text);
 }

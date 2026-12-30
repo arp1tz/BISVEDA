@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { groqTranscribe } from "@/lib/llm";
+import { isSarvamConfigured, sarvamTranscribe } from "@/lib/voice/sarvam";
 import { LANGUAGE_NAMES } from "@/lib/i18n";
 
 export const runtime = "nodejs";
@@ -18,10 +19,24 @@ function toIsoCode(name?: string): string | undefined {
 
 /**
  * POST multipart/form-data with an `audio` file. Returns { text, language }.
- * Speech-to-text runs on Groq Whisper (model id from GROQ_STT_MODEL).
+ * Sarvam transcribes when SARVAM_API_KEY is set; Groq Whisper is the backup if it is missing or fails.
  */
+async function transcribe(audio: File): Promise<{ text: string; language?: string }> {
+  const name = audio.name || "speech.webm";
+  if (isSarvamConfigured()) {
+    try {
+      return await sarvamTranscribe(audio, name);
+    } catch (err) {
+      if (!process.env.GROQ_API_KEY) throw err;
+      console.warn("[stt] Sarvam failed, using Groq Whisper:", err instanceof Error ? err.message : err);
+    }
+  }
+  const result = await groqTranscribe(audio, name);
+  return { text: result.text, language: toIsoCode(result.language) };
+}
+
 export async function POST(req: NextRequest) {
-  if (!process.env.GROQ_API_KEY) {
+  if (!process.env.GROQ_API_KEY && !isSarvamConfigured()) {
     return NextResponse.json({ error: "Voice input is not configured on this server." }, { status: 503 });
   }
 
@@ -41,12 +56,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await groqTranscribe(audio, audio.name || "speech.webm");
+    const result = await transcribe(audio);
     const text = result.text.trim();
     if (!text || SILENCE_HALLUCINATIONS.test(text)) {
       return NextResponse.json({ text: "", language: undefined });
     }
-    return NextResponse.json({ text, language: toIsoCode(result.language) });
+    return NextResponse.json({ text, language: result.language });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.warn("[stt] transcription failed:", msg);

@@ -35,11 +35,21 @@ export interface MultiStoreRetrievalResult {
   preferredStandardId: string | null;
 }
 
+/** Everyday words and the word the standards use for the same thing. The user's own word stays in the query. */
+const STANDARD_TERMS: Array<[RegExp, string]> = [[/\b(?:weights?|weighs?|heavy|heaviest)\b/i, "mass"]];
+
+function withStandardTerms(query: string): string {
+  const extra = STANDARD_TERMS.filter(([re, term]) => re.test(query) && !new RegExp(`\\b${term}\\b`, "i").test(query)).map(([, term]) => term);
+  return extra.length > 0 ? `${query} ${extra.join(" ")}` : query;
+}
+
 export async function retrieveMultiStore(
-  query: string,
+  userQuery: string,
   canonicalStandards: CanonicalIsNumber[],
   activeStandardsFromContext: string[] = []
 ): Promise<MultiStoreRetrievalResult> {
+  const query = withStandardTerms(userQuery);
+
   // 1. Exact: canonical IS numbers in the query resolved against the real KB.
   const exactHits: string[] = [];
   for (const cs of canonicalStandards) {

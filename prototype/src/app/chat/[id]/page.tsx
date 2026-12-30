@@ -25,8 +25,9 @@ import { HelplineModal } from "@/components/chat/v9/HelplineModal";
 import { listConversations, getConversation, saveConversation } from "@/lib/conversations";
 import { useVoiceInput } from "@/lib/voice/useVoiceInput";
 import { useUiLanguage } from "@/lib/ui-i18n/LanguageContext";
-import { speak, stopSpeaking, onSpeakingChange, languageLabel } from "@/lib/voice/tts";
+import { startSpeaking, stopSpeaking, onSpeakingChange, languageLabel, type LiveSpeech } from "@/lib/voice/tts";
 import type { BisvedaResponse, StageEvent } from "@/lib/pipeline/respond";
+import type { PartialAnswer } from "@/lib/pipeline/respond";
 import type { Source } from "@/lib/pipeline/package";
 
 interface MessageItem {
@@ -68,12 +69,16 @@ function ChatWorkspaceInner() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const initialSentRef = useRef<boolean>(false);
 
-  // Voice chat: speak → answer is read aloud → the mic re-opens, until the user ends it.
+  // Voice chat: speak → the answer is read aloud as it is written → the mic re-opens, until the user ends it.
+  // Talking over the answer interrupts it.
   const [voiceMode, setVoiceMode] = useState(searchParams.get("voice") === "1");
   const voiceModeRef = useRef(voiceMode);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [isSpeakingNow, setIsSpeakingNow] = useState(false);
-  const sendRef = useRef<(text: string) => void>(() => {});
+  const sendRef = useRef<(text: string, spokenLanguage?: string) => void>(() => {});
+  const loadingRef = useRef(false);
+  /** Sound without words is given one more try before voice chat pauses. */
+  const unclearRef = useRef(0);
 
   const setVoiceModeBoth = (on: boolean) => {
     voiceModeRef.current = on;
@@ -85,31 +90,44 @@ function ChatWorkspaceInner() {
   useEffect(() => () => stopSpeaking(), []);
 
   const voice = useVoiceInput({
-    onTranscript: (text) => {
+    onTranscript: async (text, language) => {
       setVoiceNote(null);
-      sendRef.current(text);
+      unclearRef.current = 0;
+      // The user may have talked over an answer that was still being written: let that one finish first.
+      for (let i = 0; i < 100 && loadingRef.current; i++) await new Promise((r) => setTimeout(r, 200));
+      if (voiceModeRef.current) sendRef.current(text, language);
     },
-    onError: (message) => {
-      setVoiceNote(message);
+    onError: (message, issue) => {
+      if (issue === "unclear" && voiceModeRef.current && unclearRef.current++ === 0) {
+        setVoiceNote("I didn't catch that. Please say it again.");
+        void voice.start();
+        return;
+      }
+      unclearRef.current = 0;
+      setVoiceNote(issue === "failed" ? message : "Voice chat is paused because I didn't hear a question. Tap the mic to continue.");
       setVoiceModeBoth(false);
     },
   });
 
-  /**
-   * After an answer arrives in voice mode: read it aloud, then listen again. `owner` is the
-   * assistant message's id, so the matching AnswerCard's Read aloud button (speechId={msg.id})
-   * shows Stop while this plays, whether the voice loop or the button itself started it.
-   */
-  const handleVoiceAnswer = async (resp: BisvedaResponse, owner: string) => {
-    const text = resp.text || resp.refusal?.message || resp.clarify?.question || "";
+  /** Starts reading an answer. `owner` is the message id, so that card's Read aloud button shows Stop. */
+  const beginSpeech = (language: string, owner: string): LiveSpeech => {
+    const speech = startSpeaking(language, { owner });
+    void voice.listenForInterruption(() => stopSpeaking());
+    return speech;
+  };
+
+  /** After an answer is complete in voice mode: finish reading it, then listen again. */
+  const handleVoiceAnswer = async (resp: BisvedaResponse, owner: string, live?: LiveSpeech) => {
+    const text = resp.speech_text || resp.text || resp.refusal?.message || resp.clarify?.question || "";
     let interrupted = false;
     if (text) {
-      const result = await speak(text, resp.language, { owner });
+      const result = await (live ?? beginSpeech(resp.language, owner)).finish(text);
       if (result.ok) interrupted = !!result.interrupted;
       else if (result.reason === "no_voice")
         setVoiceNote(`No ${languageLabel(result.language)} voice is installed on this device, so answers can't be read aloud. You can keep talking.`);
       else if (result.reason === "unsupported") setVoiceNote("Read aloud is not supported in this browser.");
     }
+    if (!interrupted) voice.stopListeningForInterruption();
     if (!interrupted && voiceModeRef.current) {
       await new Promise((r) => setTimeout(r, 350)); // let the room go quiet before the mic opens
       if (voiceModeRef.current) void voice.start();
@@ -123,6 +141,7 @@ function ChatWorkspaceInner() {
       return;
     }
     if (voice.state === "transcribing") return;
+    unclearRef.current = 0;
     stopSpeaking(); // tapping the mic while an answer is playing interrupts it
     setVoiceModeBoth(true);
     void voice.start();
@@ -194,15 +213,22 @@ function ChatWorkspaceInner() {
 
     if ((q || pendingAttachment) && !initialSentRef.current) {
       initialSentRef.current = true;
-      handleSendMessage(q || "Please inspect this product photo and identify applicable BIS standards.", pendingAttachment);
+      handleSendMessage(
+        q || "Please inspect this product photo and identify applicable BIS standards.",
+        pendingAttachment,
+        searchParams.get("lang") ?? undefined
+      );
     }
   }, [searchParams, conversationId]);
 
   // Send message function with SSE streaming and context history retention
-  const handleSendMessage = async (text: string, attachment?: AttachmentItem | null) => {
+  const handleSendMessage = async (text: string, attachment?: AttachmentItem | null, spokenLanguage?: string) => {
     const trimmed = text.trim();
     if (!trimmed && !attachment) return;
-    if (isLoading) return;
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    const voiceTurn = voiceModeRef.current;
+    let live: LiveSpeech | undefined;
 
     const userMsgId = `user-${Date.now()}`;
     const assistantMsgId = `asst-${Date.now()}`;
@@ -275,7 +301,7 @@ function ChatWorkspaceInner() {
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           query: trimmed,
           conversation_id: conversationId,
@@ -284,6 +310,8 @@ function ChatWorkspaceInner() {
           attachment: attachment ? { name: attachment.name, base64: attachment.base64, type: attachment.type } : undefined,
           formState: Object.keys(formState).length > 0 ? formState : undefined,
           preferred_language: uiLang !== "en" ? uiLang : undefined,
+          voice: voiceTurn || undefined,
+          spoken_language: spokenLanguage,
         }),
       });
 
@@ -335,6 +363,23 @@ function ChatWorkspaceInner() {
                 );
               } catch {
                 // ignore parse errors
+              }
+            } else if (eventType === "partial" && dataStr) {
+              try {
+                const partial = JSON.parse(dataStr) as PartialAnswer;
+                setMessages((prev) =>
+                  prev.map((msg) =>
+                    msg.id === assistantMsgId
+                      ? { ...msg, response: { ...partial, conversation_id: conversationId, kind: "answer" as const, follow_ups: [] } }
+                      : msg
+                  )
+                );
+                if (voiceTurn && voiceModeRef.current) {
+                  live ??= beginSpeech(partial.language, assistantMsgId);
+                  live.update(partial.text);
+                }
+              } catch {
+                // ignore parse errors: the finished answer follows
               }
             } else if ((eventType === "result" || eventType === "response") && dataStr) {
               try {
@@ -456,11 +501,13 @@ function ChatWorkspaceInner() {
       });
     } finally {
       setIsLoading(false);
-      if (voiceModeRef.current && completedResponse) void handleVoiceAnswer(completedResponse, assistantMsgId);
+      loadingRef.current = false;
+      if (voiceModeRef.current && completedResponse) void handleVoiceAnswer(completedResponse, assistantMsgId, live);
+      else if (live) void live.finish("");
     }
   };
-  sendRef.current = (text: string) => {
-    void handleSendMessage(text);
+  sendRef.current = (text, spokenLanguage) => {
+    void handleSendMessage(text, null, spokenLanguage);
   };
 
   const handleOpenSourceDrawer = (response: BisvedaResponse, sourceIndex: number) => {
@@ -669,10 +716,10 @@ function ChatWorkspaceInner() {
                           ? "Listening…"
                           : voice.state === "transcribing"
                             ? "Understanding…"
-                            : isLoading
-                              ? "Thinking…"
-                              : isSpeakingNow
-                                ? "Speaking… (tap the mic to interrupt)"
+                            : isSpeakingNow
+                              ? "Speaking… talk or tap the mic to interrupt"
+                              : isLoading
+                                ? "Thinking…"
                                 : "Ready"}
                       </span>
                       <button
@@ -698,6 +745,7 @@ function ChatWorkspaceInner() {
                 placeholder="Ask a follow-up… e.g. which labs can test this?"
                 voiceState={voice.state}
                 onMicClick={handleMicClick}
+                canInterrupt={isSpeakingNow}
               />
 
               <div className="text-center text-[11px] text-[#64748B] select-none pt-0.5">

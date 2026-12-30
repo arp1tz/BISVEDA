@@ -70,6 +70,8 @@ export interface BisvedaResponse {
   kind: ResponseKind;
   language: string;
   grounding: Grounding;
+  /** What to read aloud when it differs from `text`, e.g. the start of a long list. */
+  speech_text?: string;
   text: string; // markdown answer / clarify prompt / refusal message / smalltalk reply
   standards?: Array<{ id: string; title: string; class: string; why: string }>;
   sources: Source[];
@@ -93,6 +95,9 @@ export interface BisvedaResponse {
   };
   follow_ups: string[];
 }
+
+/** The checked part of an answer that is still being written. */
+export type PartialAnswer = Pick<BisvedaResponse, "text" | "language" | "grounding" | "standards" | "sources">;
 
 export type PipelineStage = "understand" | "search" | "check" | "write";
 

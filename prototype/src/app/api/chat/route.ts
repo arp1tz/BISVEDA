@@ -12,6 +12,8 @@ export async function POST(req: NextRequest) {
     const attachment = body.attachment || undefined;
     const formState = body.formState || undefined;
     const preferredLanguage = typeof body.preferred_language === "string" ? body.preferred_language : undefined;
+    const voice = body.voice === true;
+    const spokenLanguage = typeof body.spoken_language === "string" && /^[a-z]{2}$/.test(body.spoken_language) ? body.spoken_language : undefined;
     const wantsStream = body.stream !== false && req.headers.get("accept")?.includes("text/event-stream") !== false;
 
     if (!query && !attachment) {
@@ -28,6 +30,8 @@ export async function POST(req: NextRequest) {
         attachment,
         formState,
         preferredLanguage,
+        voice,
+        spokenLanguage,
       });
       return NextResponse.json(response);
     }
@@ -57,6 +61,11 @@ export async function POST(req: NextRequest) {
           attachment,
           formState,
           preferredLanguage,
+          voice,
+          spokenLanguage,
+          onPartialAnswer: (partial) => {
+            sendEvent("partial", partial);
+          },
           onStageEvent: (event: StageEvent) => {
             sendEvent("stage", event);
           },

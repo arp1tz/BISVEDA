@@ -24,7 +24,12 @@ One conversational BIS assistant whose answers are cited only from the employee-
 - [x] P11: Landing attach/voice UX + working TTS + multilingual layer -> Status: Complete (+ attach menu with preview, Groq Whisper mic, hands-free voice chat, chunked read-aloud, language/script detection with English working query, localized replies, `eval:multi` 23/24)
 
 ## 🧠 Current Context & Active State
-- **Latest State (2026-12-31, P17 demo blockers, branch `fix/demo-blockers`)**: seven failed demo questions fixed and re-asked with keys.
+- **Latest State (2026-12-31, P18 voice, branch `feat/voice-sarvam`)**: Sarvam STT/TTS (`lib/voice/sarvam.ts`, `/api/tts`), backups Groq Whisper and device voices; recordings now go to Sarvam.
+  - Answers stream as `partial` SSE events, each sentence after its trust-gate check; voice answers are short; the model and store are shared per process and warmed at start (`instrumentation.ts`).
+  - Interrupting: mic level compared with playback level (`interruptionDetector`); simulated 2219/2592 caught, 0 self-interruptions. Checked in the app with a simulated mic only.
+  - Groq free limit is 100 requests/day per model: chat falls back 120b -> 20b -> passages only. Retrieval eval 56/84, 0 regressions.
+  - Not verified: real mic and speakers; live 120b answers for the helmet mass question and first-sound time after the last fixes (quota ran out).
+- **Earlier State (2026-12-31, P17 demo blockers, branch `fix/demo-blockers`)**: seven failed demo questions fixed and re-asked with keys.
   - Text: IS 4151 and IS 1417 scan errors corrected via `data/kb/corrections.json`; retrieval eval 52/84 -> 55/84, 0 regressions (baseline file not replaced).
   - Trust gate: "916 is 22 carat" no longer read as "IS 22"; "Amendment No. 2" stays one sentence; one citation covers a whole list or table, each figure still checked.
   - Chat: Form I drafting and phone/email, lab list only, uncovered products refused, hallmark edition note. Pages: /standards from the store, unsourced QCO claims removed, honest call message.

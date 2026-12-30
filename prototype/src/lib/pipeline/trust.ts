@@ -218,6 +218,12 @@ export function runTrustGateForGeneralQuery(rawText: string, language?: string):
   };
 }
 
+/**
+ * Where one sentence ends and the next begins. "Amendment No. 2" is one sentence, and a label written after the
+ * full stop ("... 300 gn. [S1] The next...") stays with the sentence it supports.
+ */
+export const SENTENCE_BREAK_RE = /(?<=[.!?।](?:\s*\[S\d+\])*)(?<!\b(?:No|Nos|Fig|Cl)\.)\s+(?=\S)(?!\[S\d)/;
+
 /** A bullet, a numbered item or a table row. */
 const BULLET_RE = /^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+|\|)/;
 const TABLE_RULE_RE = /^\s*\|[\s:|-]+\|?\s*$/;
@@ -250,6 +256,35 @@ function shareListCitations(lines: string[]): string[] {
   return out;
 }
 
+/**
+ * How much of a half-written answer is settled: later text can no longer change what the gate decides about it.
+ * That is every finished sentence, and a list or table only once it has ended, because its rows may share a
+ * label that comes on the last one.
+ */
+export function settledLength(partial: string): number {
+  const lines = partial.split("\n");
+  const last = lines.pop() ?? "";
+  const lastStart = partial.length - last.length;
+  const mayBeListRow = !last.trim() || /^\s*(?:\d{1,2}[.)]?|[-*•])$/.test(last) || BULLET_RE.test(last);
+
+  if (mayBeListRow) {
+    let end = lines.length;
+    // A blank line ends a list; without one the next line may still belong to it.
+    while (end > 0 && BULLET_RE.test(lines[end - 1])) end--;
+    return end === 0 ? 0 : lines.slice(0, end).join("\n").length;
+  }
+
+  let settled = lastStart;
+  for (const m of last.matchAll(new RegExp(SENTENCE_BREAK_RE.source, "g"))) {
+    // The next character must be known, and must not be the start of a label in any bracket style.
+    if (/[\[【［〔『]/.test(last[m.index + m[0].length] ?? "[")) continue;
+    // A sentence without a label may still get one from a later sentence of its paragraph (see runTrustGate).
+    const sentence = last.slice(0, m.index).split(SENTENCE_BREAK_RE).pop() ?? "";
+    if (/\[S\d+\]/.test(normalizeCitationBrackets(sentence))) settled = lastStart + m.index;
+  }
+  return settled;
+}
+
 export function runTrustGate(
   rawText: string,
   pkg?: EvidencePackage,
@@ -274,11 +309,18 @@ export function runTrustGate(
     const marker = line.match(/^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)/)?.[0] ?? "";
     const sentences = line
       .slice(marker.length)
-      .split(/(?<=[.!?।](?:\s*\[S\d+\])*)(?<!\b(?:No|Nos|Fig|Cl)\.)\s+(?=\S)/) // "Amendment No. 2" is one sentence
+      .split(SENTENCE_BREAK_RE)
       .map((s, i) => (i === 0 ? marker + s : s));
     const keptSentences: string[] = [];
-    for (const sentence of sentences) {
-      const check = checkLine(sentence, pkg, sourceMap);
+    // Models also cite a run of sentences once, on the last of them. An unlabelled figure is then checked
+    // against that same source: it stays only if the source really contains it.
+    const labelsOf = (s: string) => normalizeCitationBrackets(s).match(/\[S\d+\]/g) ?? [];
+    for (const [i, sentence] of sentences.entries()) {
+      let check = checkLine(sentence, pkg, sourceMap);
+      if (check.reason === "missing_valid_citation" && labelsOf(sentence).length === 0) {
+        const next = sentences.slice(i + 1).find((s) => labelsOf(s).length > 0);
+        if (next) check = checkLine(`${sentence} ${labelsOf(next).join("")}`, pkg, sourceMap);
+      }
       if (check.needsCitation) citationRequiringLines++;
       if (check.valid) {
         keptSentences.push(check.sanitized);

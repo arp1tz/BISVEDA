@@ -55,11 +55,23 @@ interface Store extends StoreData {
   generation: number;
 }
 
-let store: Store | null = null;
-let generation = 0;
-let loadedIndexVersion = -1;
-let lastVersionCheck = 0;
-let loading: Promise<void> | null = null;
+interface StoreState {
+  store: Store | null;
+  generation: number;
+  loadedIndexVersion: number;
+  lastVersionCheck: number;
+  loading: Promise<void> | null;
+}
+
+/** One copy per process: Next.js bundles this file separately for each route and for the start-up code. */
+const globalForStore = globalThis as unknown as { __bisvedaStore?: StoreState };
+const state: StoreState = (globalForStore.__bisvedaStore ??= {
+  store: null,
+  generation: 0,
+  loadedIndexVersion: -1,
+  lastVersionCheck: 0,
+  loading: null,
+});
 const VERSION_CHECK_MS = 5_000;
 
 // ── JSON source ──────────────────────────────────────────────────────────────
@@ -283,7 +295,7 @@ function buildStore(data: StoreData): Store {
         : "[kb/store] 0 chunks loaded. Run `npm run kb:build` from prototype/ before starting the app."
     );
   }
-  return { ...data, chunksByStandard, standardsById, docsById, chunkByRowId, generation: ++generation };
+  return { ...data, chunksByStandard, standardsById, docsById, chunkByRowId, generation: ++state.generation };
 }
 
 /**
@@ -292,38 +304,38 @@ function buildStore(data: StoreData): Store {
  */
 export async function loadStore(): Promise<void> {
   if (getKbSource() === "json") {
-    if (!store) store = buildStore(loadJsonSources());
+    if (!state.store) state.store = buildStore(loadJsonSources());
     return;
   }
-  if (store && Date.now() - lastVersionCheck < VERSION_CHECK_MS) return;
-  if (loading) return loading;
-  loading = (async () => {
+  if (state.store && Date.now() - state.lastVersionCheck < VERSION_CHECK_MS) return;
+  if (state.loading) return state.loading;
+  state.loading = (async () => {
     try {
       const rows = await query<{ version: string }>("SELECT version FROM index_state WHERE id = 1");
-      lastVersionCheck = Date.now();
+      state.lastVersionCheck = Date.now();
       const version = rows.length ? Number(rows[0].version) : 0;
-      if (store && version === loadedIndexVersion) return;
-      store = buildStore(await loadDbSources());
-      loadedIndexVersion = version;
+      if (state.store && version === state.loadedIndexVersion) return;
+      state.store = buildStore(await loadDbSources());
+      state.loadedIndexVersion = version;
     } finally {
-      loading = null;
+      state.loading = null;
     }
   })();
-  return loading;
+  return state.loading;
 }
 
 function load(): Store {
-  if (!store) {
+  if (!state.store) {
     throw new Error("[kb/store] knowledge base not loaded: call `await loadStore()` at the entry point before using the store.");
   }
-  return store;
+  return state.store;
 }
 
 /** Forces a full reload on the next loadStore(). */
 export function invalidateStoreCache() {
-  store = null;
-  loadedIndexVersion = -1;
-  lastVersionCheck = 0;
+  state.store = null;
+  state.loadedIndexVersion = -1;
+  state.lastVersionCheck = 0;
 }
 
 /** Identifies the current snapshot; derived caches (e.g. the BM25 index) rebuild when it changes. */

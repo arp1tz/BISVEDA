@@ -339,6 +339,10 @@ Goal: the retrieval plane the README describes, running: PostgreSQL 16 with pgve
 - [x] P17.1 Fix the seven failed demo questions, the Standards page, QCO claims and the call message
 - [ ] P17.2 Publish the current IS 1417 edition and remove the hallmark edition note (needs the PDF)
 
+## P18: Voice assistant
+- [x] P18.1 Sarvam speech in and out with backups, streamed checked answers, interrupting, clear voice states
+- [ ] P18.2 Test with a real microphone and speakers; re-time and re-ask the P18 questions when Groq quota is back
+
 ## README maintenance rule
 Whenever a `○` component in `README.md` becomes real, flip it to `●` in the same commit as the feature. The README states prototype scope plainly but positively: say what runs, label the rest "next build phase", and don't narrate individual test results or limitations beyond that.
 

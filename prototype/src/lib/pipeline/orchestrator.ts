@@ -19,8 +19,9 @@ import { checkRelevanceFloor } from "./floor";
 import { adjudicateCandidates } from "./adjudicate";
 import { buildEvidencePackage, EvidencePackage, Source } from "./package";
 import { generateAnswer, evidenceOnlyAnswer, generateGeneralQueryAnswer } from "./answer";
-import { runTrustGate } from "./trust";
+import { runTrustGate, SENTENCE_BREAK_RE } from "./trust";
 import { BisvedaResponse, StageEvent, STAGE_LABELS, PipelineStage, buildFollowUps, ImageReadCard, MarkCard, HallmarkCard, LabsCard, AhcCard, FormICard, HelplineCard } from "./respond";
+import type { PartialAnswer } from "./respond";
 import { getAllStandards, getChunksByStandard, getStandardById, isScopeChunk, loadStore, matchesProductTerms } from "../kb/store";
 import { inspectImage, normalizeCmlNumber, validateHuid, parsePurity, VisionInspectionResult } from "../vision";
 import { findLabs } from "../tools/labs";
@@ -44,6 +45,12 @@ export interface PipelineOptions {
   /** P12.4: the interface language chosen in the language picker; see understand.ts for how it's applied. */
   preferredLanguage?: string;
   onStageEvent?: (event: StageEvent) => void;
+  /** Checked sentences of the answer as they are written. */
+  onPartialAnswer?: (partial: PartialAnswer) => void;
+  /** Hands-free voice chat: answers are shorter, and long lists get a spoken version. */
+  voice?: boolean;
+  /** Language the speech service heard ("mr"). It beats guessing from the text: Hindi and Marathi share a script. */
+  spokenLanguage?: string;
 }
 
 function knownStandardsList(): string {
@@ -106,6 +113,18 @@ const SCOPE_TEXT_RE: Record<string, RegExp> = {
   "IS 15644": /\b1\s+Scope\b|deals with the safety of toys|function dependent on electricity/i,
 };
 
+/** Wraps checked sentences with what the screen needs to show them: the language and the sources behind [S#]. */
+function partialSender(
+  send: PipelineOptions["onPartialAnswer"],
+  pkg: EvidencePackage,
+  language: string,
+  grounding: BisvedaResponse["grounding"]
+): ((text: string) => void) | undefined {
+  if (!send) return undefined;
+  return (text) =>
+    send({ text: dropUncitedHallmarkClaims(tidyDashes(text)), language, grounding, standards: pkg.standards, sources: pkg.sources });
+}
+
 /** Answers from the scope (or title page) of each listed standard, so every one of them can be named and cited. */
 async function answerFromScopes(
   conversationId: string,
@@ -113,7 +132,8 @@ async function answerFromScopes(
   standardIds: string[],
   language: string,
   historyText?: string,
-  userProvidedText?: string
+  userProvidedText?: string,
+  live?: { spoken?: boolean; onPartialAnswer?: PipelineOptions["onPartialAnswer"] }
 ): Promise<BisvedaResponse | null> {
   const stds = standardIds.map((id) => getStandardById(id)).filter((s): s is NonNullable<typeof s> => Boolean(s));
   if (stds.length === 0) return null;
@@ -142,6 +162,7 @@ async function answerFromScopes(
     language,
     historyText,
     userProvidedText,
+    onCheckedText: partialSender(live?.onPartialAnswer, pkg, language, "verified"),
   });
   const trust = runTrustGate(generated.text, pkg);
   if (trust.allDropped || !trust.text) return null;
@@ -183,7 +204,7 @@ function isOutOfDomainProduct(
 function dropNotCoveredSentences(text: string): string {
   const sentences = text.split(/(?<=[.!?।])(?<!\b(?:No|Nos|Fig|Cl)\.)\s+/);
   const kept = sentences.filter(
-    (s) => !/\b(?:do(?:es)?\s*not|don'?t|doesn'?t)\s+(?:contain|cover|list|provide|mention|include|specify)\b|\bnot\s+covered\b|\bcannot\s+confirm\b/i.test(s)
+    (s) => !/\b(?:do(?:es)?\s*not|don'?t|doesn'?t)\s+(?:contain|cover|list|provide|mention|include|specify)\b|\bnot\s+covered\b|\b(?:could\s*not|couldn'?t|couldn’t)\s+find\b|\bcannot\s+confirm\b/i.test(s)
   );
   return kept.join(" ").trim();
 }
@@ -288,7 +309,7 @@ export function dropUncitedHallmarkClaims(text: string): string {
     .split("\n")
     .map((line) =>
       line
-        .split(/(?<=[.!?](?:\s*\[S\d+\])*)(?<!\b(?:No|Nos|Fig|Cl)\.)\s+(?=\S)/)
+        .split(SENTENCE_BREAK_RE)
         .filter((sentence) => /\[S\d+\]/.test(sentence) || !claim.test(sentence))
         .join(" ")
     )
@@ -312,6 +333,18 @@ async function withHallmarkEditionNote(res: BisvedaResponse): Promise<BisvedaRes
   return { ...res, text: `${dropUncitedHallmarkClaims(res.text)}\n\n${await tStatic("hallmark_edition_note", res.language)}` };
 }
 
+/** A list is easy to skim and tiring to hear: read its first three items and say the rest is on screen. */
+async function withSpeechText(res: BisvedaResponse): Promise<BisvedaResponse> {
+  const lines = res.text.split("\n");
+  const isRow = (l: string) => /^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+|\|)/.test(l);
+  if (lines.filter(isRow).length <= 3) return res;
+  let rows = 0;
+  const kept = lines.filter((l) => !isRow(l) || ++rows <= 3);
+  const lastRow = kept.reduce((at, l, i) => (isRow(l) ? i : at), 0);
+  kept.splice(lastRow + 1, 0, await tStatic("rest_on_screen", res.language));
+  return { ...res, speech_text: kept.join("\n") };
+}
+
 /**
  * Public entry point. Runs the pipeline, then makes sure the parts that are built from
  * English templates (follow-up chips, refusal next-step links) come back in the user's
@@ -319,7 +352,8 @@ async function withHallmarkEditionNote(res: BisvedaResponse): Promise<BisvedaRes
  */
 export async function runPipeline(options: PipelineOptions): Promise<BisvedaResponse> {
   await loadStore(); // snapshot of the published knowledge base (refreshes when index_state changes)
-  const res = await withHallmarkEditionNote(tidyResponseDashes(await runPipelineInner(options)));
+  let res = await withHallmarkEditionNote(tidyResponseDashes(await runPipelineInner(options)));
+  if (options.voice && res.text && !res.speech_text) res = await withSpeechText(res);
   if (isEnglish(res.language)) return res;
   try {
     const [followUps, stepTexts] = await Promise.all([
@@ -543,6 +577,7 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
     imageSummary: userProvidedText,
     formState: options.formState,
     preferredLanguage: options.preferredLanguage,
+    spokenLanguage: options.spokenLanguage,
   });
   emit("understand", "done", Date.now() - t0);
 
@@ -783,7 +818,7 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
         .slice(0, 5)
         .map((a, i) => `${i + 1}. **${a.name}** — ${a.district || ""}, ${a.state || ""} (Status: ${a.status})`)
         .join("\n");
-      answerText += `\n\n_${await translateTo(ahcResult.retrievedNote, understood.language)}_`;
+      answerText += `\n\n${await translateTo(ahcResult.retrievedNote, understood.language)}`;
     } else {
       answerText = await translateTo(
         `No Operative Assaying and Hallmarking Centres (AHCs) were found in the current directory${understood.city ? ` near ${understood.city}` : ""}.`,
@@ -954,7 +989,7 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
   // children in general, but its own title limits it to electric toys. Answer from each toy standard's scope.
   const toyStandards = toyStandardsQuestion(`${effectiveQuery} ${q}`);
   if (toyStandards) {
-    const resp = await answerFromScopes(conversationId, q, toyStandards, understood.language, historyText, userProvidedText);
+    const resp = await answerFromScopes(conversationId, q, toyStandards, understood.language, historyText, userProvidedText, options);
     if (resp) return { ...resp, cards: buildCards() };
   }
 
@@ -1010,15 +1045,22 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
   emit("write", "active");
   const tWrite = Date.now();
   const askFor = (question: string) =>
-    generateAnswer({ question, pkg, language: understood.language, historyText, userProvidedText });
-  let trust = runTrustGate((await askFor(retrievalQuery)).text, pkg);
+    generateAnswer({
+      question,
+      pkg,
+      language: understood.language,
+      historyText,
+      userProvidedText,
+      spoken: options.voice,
+      onCheckedText: partialSender(options.onPartialAnswer, pkg, understood.language, adjudicated.grounding),
+    });
+  let generated = await askFor(retrievalQuery);
+  let trust = runTrustGate(generated.text, pkg);
   if (trust.allDropped) {
     // The evidence passed the relevance check, so a fully dropped answer usually means the model forgot its
     // [S#] labels. Ask once more before refusing; the second answer goes through the same gate.
-    trust = runTrustGate(
-      (await askFor(`${retrievalQuery}\n(End every sentence that states a fact with its [S#] label, and copy figures exactly as the evidence writes them.)`)).text,
-      pkg
-    );
+    generated = await askFor(`${retrievalQuery}\n(End every sentence that states a fact with its [S#] label, and copy figures exactly as the evidence writes them.)`);
+    trust = runTrustGate(generated.text, pkg);
   }
   emit("write", "done", Date.now() - tWrite);
 
@@ -1032,6 +1074,11 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
     language: understood.language,
     grounding: adjudicated.grounding,
     text: trust.text,
+    // Without the writing model the answer is raw passages from scanned pages: fine to read, not to listen to.
+    speech_text:
+      options.voice && generated.usedFallback
+        ? `${trust.text.split("\n")[0]}\n${await tStatic("exact_text_on_screen", understood.language)}`
+        : undefined,
     standards: pkg.standards,
     sources: pkg.sources,
     cards: buildCards(),
