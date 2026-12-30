@@ -281,6 +281,22 @@ function tidyResponseDashes(res: BisvedaResponse): BisvedaResponse {
   };
 }
 
+/** Removes uncited closing claims such as "These markings constitute the legal hallmark in India", which an old edition cannot support. */
+export function dropUncitedHallmarkClaims(text: string): string {
+  const claim = /\b(?:these|those|the above|such)\b.*\b(?:marks?|markings?|elements?)\b.*\b(?:constitutes?|legal(?:ly)?|required|mandatory|compulsory|valid|genuine)\b/i;
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/(?<=[.!?](?:\s*\[S\d+\])*)(?<!\b(?:No|Nos|Fig|Cl)\.)\s+(?=\S)/)
+        .filter((sentence) => /\[S\d+\]/.test(sentence) || !claim.test(sentence))
+        .join(" ")
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
  * Our IS 1417 is the 1999 edition with amendments, from before HUID marking. Any answer that quotes it on
  * hallmarks says which edition it is and that the rules have moved on, so the old list of marks is never
@@ -293,7 +309,7 @@ async function withHallmarkEditionNote(res: BisvedaResponse): Promise<BisvedaRes
   const isMarkAnswer =
     Boolean(res.cards?.hallmark) || /hall\s?mark|\bmark(?:s|ed|ing|ings)?\b|हॉलमार्क|हालमार्क/i.test(res.text);
   if (!isMarkAnswer) return res;
-  return { ...res, text: `${res.text}\n\n${await tStatic("hallmark_edition_note", res.language)}` };
+  return { ...res, text: `${dropUncitedHallmarkClaims(res.text)}\n\n${await tStatic("hallmark_edition_note", res.language)}` };
 }
 
 /**
