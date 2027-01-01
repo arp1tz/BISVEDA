@@ -17,10 +17,11 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 |---|---|---|---|---|
 | **Core features** | | | | |
 | T01 | Staff accounts, roles and named actions | Backend | none | done, checked in the app |
-| T02 | Document register and source PDFs from the database | Backend | T01 | built, in review |
-| T03 | Sign-in, roles and activity screens | Frontend | T01 | ready |
-| T04 | Upload, review and edition history screens | Frontend | T02, T03 | ready |
-| T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02 | ready |
+| T02 | Document register and source PDFs from the database | Backend | T01 | done, checked in the app |
+| T03 | Sign-in, roles and activity screens | Frontend | T01 | in progress |
+| T04 | Upload, review and edition history screens | Frontend | T02, T03, T19 | ready |
+| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | ready |
+| T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19 | ready |
 | T06 | Text positions for citations | Backend | T02 | ready |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |
 | T08 | Read PDF and Word attachments in chat | Backend | none | ready |
@@ -81,6 +82,12 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 **Read.** T02; `src/components/admin/IngestionTab.tsx`; `src/components/admin/DocumentsTab.tsx`; `src/app/api/admin/ingest/route.ts` and `[versionId]/route.ts`.
 **Build.** Upload an edition or an amendment (number, product words); real progress from the job instead of the fixed steps and the outdated "not built yet" line; worker status; retry. A review panel before approval: clause tree, text, metadata mismatches, processing log, PDF. Publish with product words and the older-edition confirmation; reject with a reason. Documents tab shows the register from T02; "Add revision" and "Add amendment" open the real upload, filled in.
 **Acceptance.** In the browser: upload a PDF, watch real progress, review, publish, refresh, and still see it. The same for an amendment. A broken PDF shows its reason and can be retried.
+
+## T19 Read scanned text and amendment slips correctly (backend)
+**Problem.** Found while checking T02 with the real slip of Amendment No. 1 to IS 4151 (PDF page 4). The PDF has a garbled hidden text layer ("cl4u.se 5.1", "SA.4 and 5.4.5"), the parser trusts it and reports 0 low-quality pages, and the app finds none of the changed clauses 5.1, 6.3 and 6.6. The garbled text would also be quoted in answers. Separately, `AMENDMENT_ITEM_RE` accepts only "(Page N, ...)", not the square brackets and nested parentheses used in IS 1417 Amendments No. 2 and 3.
+**Read.** `scripts/parse_pdf_json.py`; `scripts/parse_pdf.py`; `scripts/ingest/parse-original.ts`; `scripts/ingest/worker.ts`; `src/lib/ingest/structure.ts` (`buildAmendmentStructure`, `parseAmendmentTargets`); the PATCH handler in `src/app/api/admin/ingest/[versionId]/route.ts`.
+**Build.** Detect a poor text layer and read that page from its image instead, keeping whichever reading is better and logging which was used. Recognise every item form used in the real slips. Lists of several clauses in one item all count. An officer can correct the list of changed clauses before publishing (role-checked, logged); a slip with no clause found carries a clear warning. Never guess a clause number from unclear text.
+**Acceptance.** The real slips bound into IS 4151 (pages 4, 5), IS 1417 (6, 7 and 8, 9) and IS 9873 Part 3 (6 to 13, 14 and 15, 16), each uploaded as its own PDF, give the clauses printed on the page, and their stored text is readable. Pages with a good text layer are still read from it, with unchanged text. The nine published documents are not changed; report which of their pages have a poor text layer.
 
 ## T05 Clause lookup, clause links and amendment-aware answers (backend)
 **Read.** ARCHITECTURE.md §7; `src/lib/pipeline/{normalize,retrieve,fuse,package,answer,trust,orchestrator}.ts`; `src/lib/kb/store.ts` (`amended_by`, edges); `src/lib/ingest/links.ts`.
