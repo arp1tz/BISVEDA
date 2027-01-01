@@ -344,6 +344,9 @@ Goal: the retrieval plane the README describes, running: PostgreSQL 16 with pgve
 - [x] P18.2 Test with a real microphone (owner confirmed)
 - [ ] P18.3 Re-ask and time the voice questions when Groq quota is back (helmet mass must include 1 500 g)
 
+## P19: Finish the half-built features
+Tickets, order and status are in `TICKETS.md`.
+
 ## README maintenance rule
 Whenever a `○` component in `README.md` becomes real, flip it to `●` in the same commit as the feature. The README states prototype scope plainly but positively: say what runs, label the rest "next build phase", and don't narrate individual test results or limitations beyond that.
 
