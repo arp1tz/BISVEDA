@@ -16,8 +16,8 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | # | Ticket | Type | Blocked by | Status |
 |---|---|---|---|---|
 | **Core features** | | | | |
-| T01 | Staff accounts, roles and named actions | Backend | none | built, in review |
-| T02 | Document register and source PDFs from the database | Backend | T01 | ready |
+| T01 | Staff accounts, roles and named actions | Backend | none | done, checked in the app |
+| T02 | Document register and source PDFs from the database | Backend | T01 | in progress |
 | T03 | Sign-in, roles and activity screens | Frontend | T01 | ready |
 | T04 | Upload, review and edition history screens | Frontend | T02, T03 | ready |
 | T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02 | ready |
