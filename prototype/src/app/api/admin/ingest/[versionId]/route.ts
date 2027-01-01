@@ -12,13 +12,16 @@
  * POST { action: "reject", reason?: string }     a staged version is never searchable.
  * POST { action: "reprocess" }                    a failed, staged or rejected version is queued again.
  * Every decision writes audit_log and publishing bumps index_state, so running stores reload.
- * User identity comes with R6 (signed sessions, officer role); until then audit rows have no user_id.
+ * Any signed-in role may inspect and reprocess. Only an officer or admin may publish or reject, and
+ * an officer may not publish their own upload.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import type { PoolClient } from "pg";
 import { query, tx } from "@/lib/db/client";
 import { invalidateStoreCache } from "@/lib/kb/store";
+import { requireRole } from "@/lib/auth/require-role";
+import { ROLES } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -30,7 +33,10 @@ class DecisionError extends Error {
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ versionId: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ versionId: string }> }) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
   const { versionId } = await params;
   if (!UUID_RE.test(versionId)) return NextResponse.json({ error: "Unknown version." }, { status: 404 });
 
@@ -159,6 +165,9 @@ async function applyGraph(client: PoolClient, versionId: string, doc: { id: stri
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ versionId: string }> }) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
   const { versionId } = await params;
   const body = await req.json().catch(() => ({}));
   const action = body?.action;
@@ -167,13 +176,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
   if (action !== "publish" && action !== "reject" && action !== "reprocess") {
     return NextResponse.json({ error: 'action must be "publish", "reject" or "reprocess".' }, { status: 400 });
   }
+  if (action !== "reprocess" && user.role === "staff") {
+    return NextResponse.json({ error: "Only an officer or admin can publish or reject." }, { status: 403 });
+  }
   if (!UUID_RE.test(versionId)) return NextResponse.json({ error: "Unknown version." }, { status: 404 });
 
   try {
     const result = await tx(async (client) => {
       const cur = await client.query<Record<string, any>>(
         `SELECT v.id, v.document_id, v.kind, v.status, v.base_version_id, v.amendment_no, v.edition_year, v.extracted_meta,
-                d.legacy_doc_id, d.domain, d.doc_type, d.title AS document_title, d.product_terms
+                v.uploaded_by, d.legacy_doc_id, d.domain, d.doc_type, d.title AS document_title, d.product_terms
            FROM document_versions v JOIN documents d ON d.id = v.document_id
           WHERE v.id = $1 FOR UPDATE OF v`,
         [versionId],
@@ -194,8 +206,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         );
         await client.query(`UPDATE document_versions SET status = 'uploaded' WHERE id = $1`, [versionId]);
         await client.query(
-          `INSERT INTO audit_log (action, target_kind, target_id, before, after) VALUES ('version.reprocess', 'document_version', $1, $2, $3)`,
-          [versionId, JSON.stringify({ status: v.status }), JSON.stringify({ status: "uploaded", job_id: job.rows[0].id })],
+          `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.reprocess', 'document_version', $1, $2, $3, $4)`,
+          [versionId, JSON.stringify({ status: v.status }), JSON.stringify({ status: "uploaded", job_id: job.rows[0].id }), user.id],
         );
         return { status: "uploaded", job_id: job.rows[0].id, superseded: [] as string[], publishedChange: false };
       }
@@ -204,11 +216,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         throw new DecisionError(`Only a staged version can be ${action === "publish" ? "published" : "rejected"} (this one is ${v.status}).`, 409);
       }
 
+      if (action === "publish" && v.uploaded_by === user.id && user.role !== "admin") {
+        throw new DecisionError("You uploaded this file, so another officer or an admin has to publish it.", 403);
+      }
+
       if (action === "reject") {
         await client.query(`UPDATE document_versions SET status = 'rejected' WHERE id = $1`, [versionId]);
         await client.query(
-          `INSERT INTO audit_log (action, target_kind, target_id, before, after) VALUES ('version.reject', 'document_version', $1, $2, $3)`,
-          [versionId, JSON.stringify({ status: "staged" }), JSON.stringify({ status: "rejected", reason })],
+          `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.reject', 'document_version', $1, $2, $3, $4)`,
+          [versionId, JSON.stringify({ status: "staged" }), JSON.stringify({ status: "rejected", reason }), user.id],
         );
         return { status: "rejected", superseded: [] as string[], publishedChange: false };
       }
@@ -221,7 +237,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         if (base.rows[0]?.status !== "published") {
           throw new DecisionError("The edition this amendment changes is no longer the published edition; it cannot be published.", 409);
         }
-        await client.query(`UPDATE document_versions SET status = 'published', published_at = now() WHERE id = $1`, [versionId]);
+        await client.query(`UPDATE document_versions SET status = 'published', published_at = now(), approved_by = $2 WHERE id = $1`, [versionId, user.id]);
         const affected: string[] = Array.isArray(meta.affected_clauses) ? meta.affected_clauses : [];
         const marked = await client.query<{ id: string; number: string }>(
           `UPDATE clauses SET amended_by = array_append(amended_by, $2::uuid)
@@ -237,11 +253,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         }
         await client.query(`UPDATE index_state SET version = version + 1, changed_at = now() WHERE id = 1`);
         await client.query(
-          `INSERT INTO audit_log (action, target_kind, target_id, before, after) VALUES ('version.publish', 'document_version', $1, $2, $3)`,
+          `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.publish', 'document_version', $1, $2, $3, $4)`,
           [
             versionId,
             JSON.stringify({ status: "staged" }),
             JSON.stringify({ status: "published", kind: "amendment", marked_clauses: marked.rows.map((r) => r.number), unmatched: affected.filter((a) => !marked.rows.some((r) => r.number.toUpperCase() === a.toUpperCase())) }),
+            user.id,
           ],
         );
         return {
@@ -273,7 +290,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         RETURNING id`,
         [v.document_id, versionId],
       );
-      await client.query(`UPDATE document_versions SET status = 'published', published_at = now() WHERE id = $1`, [versionId]);
+      await client.query(`UPDATE document_versions SET status = 'published', published_at = now(), approved_by = $2 WHERE id = $1`, [versionId, user.id]);
 
       const terms: string[] = Array.isArray(body?.product_terms)
         ? Array.from(new Set(body.product_terms.map((t: unknown) => String(t).trim().toLowerCase()).filter((t: string) => t.length >= 3 && t.length <= 60))).slice(0, 20) as string[]
@@ -297,11 +314,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
 
       await client.query(`UPDATE index_state SET version = version + 1, changed_at = now() WHERE id = 1`);
       await client.query(
-        `INSERT INTO audit_log (action, target_kind, target_id, before, after) VALUES ('version.publish', 'document_version', $1, $2, $3)`,
+        `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.publish', 'document_version', $1, $2, $3, $4)`,
         [
           versionId,
           JSON.stringify({ status: "staged" }),
           JSON.stringify({ status: "published", superseded: prev.rows.map((r) => r.id), product_terms: terms, reason }),
+          user.id,
         ],
       );
       return { status: "published", superseded: prev.rows.map((r) => r.id), product_terms: terms, publishedChange: true };

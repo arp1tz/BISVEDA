@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAllDocs, getAllChunks, loadStore } from "@/lib/kb/store";
+import { requireRole } from "@/lib/auth/require-role";
+import { ROLES } from "@/lib/auth/session";
 
 export async function GET(req: NextRequest) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
   try {
     const { searchParams } = new URL(req.url);
     const docId = searchParams.get("doc_id");
