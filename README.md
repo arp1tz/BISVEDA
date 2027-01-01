@@ -315,13 +315,16 @@ Captured from the running prototype. Click any image for full size.
 ```bash
 cd prototype
 npm install
-cp .env.example .env   # add GROQ_API_KEY and GEMINI_API_KEY
+cp .env.example .env   # add GROQ_API_KEY, GEMINI_API_KEY and SESSION_SECRET
+npm run user:create -- --username <name> --role admin   # staff account for /admin (needs the database)
 npm run dev            # http://localhost:3000
 ```
 
 On first use, the bge-m3 model downloads once from the Hugging Face Hub and is cached locally.
 
-Optional `.env` settings: `ADMIN_PASSWORD` for `/admin`, and model overrides `GROQ_CHAT_MODEL`, `GROQ_FAST_MODEL`, `GROQ_STT_MODEL`, `GEMINI_VISION_MODEL`, `EMBED_MODEL`.
+`/admin` needs `SESSION_SECRET` (random text of at least 32 bytes, for example `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`) and an account made with `npm run user:create`. Roles are `staff` (read, upload, reprocess), `officer` and `admin` (also publish and reject). An officer cannot publish their own upload.
+
+Optional `.env` settings: model overrides `GROQ_CHAT_MODEL`, `GROQ_FAST_MODEL`, `GROQ_STT_MODEL`, `GEMINI_VISION_MODEL`, `EMBED_MODEL`.
 
 > [!TIP]
 > `python scripts/boot.py` (or `boot.ps1` / `boot.bat`) from the repo root starts the web app and the phone voice bridge together. The bridge needs Python (`fastapi`, `uvicorn`, `pyngrok`, `google-genai`) plus telephony and ngrok credentials. For a web-only run, `npm run dev` is enough.

@@ -1,26 +1,39 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 
-export function middleware(request: NextRequest) {
+/** True when the request was sent by a page of this site. */
+function sameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).host === request.headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Protects /admin and /api/admin. This checks the session cookie's signature and expiry only;
+ * each admin API route also calls requireRole, which re-reads the user from the database.
+ */
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const isApi = pathname.startsWith("/api/admin");
 
-  // Protect /admin (except /admin/login) and /api/admin (except /api/admin/login)
-  if (pathname.startsWith("/admin") || pathname.startsWith("/api/admin")) {
-    if (pathname === "/admin/login" || pathname === "/api/admin/login") {
-      return NextResponse.next();
-    }
+  if (isApi && !["GET", "HEAD", "OPTIONS"].includes(request.method) && !sameOrigin(request)) {
+    return NextResponse.json({ error: "Requests from another site are not allowed." }, { status: 403 });
+  }
+  if (pathname === "/admin/login" || pathname === "/api/admin/login") {
+    return NextResponse.next();
+  }
 
-    const authCookie = request.cookies.get("bisveda_admin_auth");
-    const isAuthenticated = authCookie?.value === "authenticated";
-
-    if (!isAuthenticated) {
-      if (pathname.startsWith("/api/admin")) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-      const loginUrl = new URL("/admin/login", request.url);
-      loginUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
+  const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
+  if (!session) {
+    if (isApi) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
+    const loginUrl = new URL("/admin/login", request.url);
+    loginUrl.searchParams.set("from", pathname);
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();

@@ -24,7 +24,10 @@ One conversational BIS assistant whose answers are cited only from the employee-
 - [x] P11: Landing attach/voice UX + working TTS + multilingual layer -> Status: Complete (+ attach menu with preview, Groq Whisper mic, hands-free voice chat, chunked read-aloud, language/script detection with English working query, localized replies, `eval:multi` 23/24)
 
 ## 🧠 Current Context & Active State
-- **Latest State (2026-12-31, P18 voice, branch `feat/voice-sarvam`)**: Sarvam STT/TTS (`lib/voice/sarvam.ts`, `/api/tts`), backups Groq Whisper and device voices; recordings now go to Sarvam.
+- **Latest State (2027-01-02, P19.1 staff accounts, branch `feat/p19-t01`, in review)**: `/admin` needs a named account (`npm run user:create`, no default password) and `SESSION_SECRET`; staff upload and reprocess, officer/admin also publish and reject, officers not their own upload; `GET /api/admin/me` and `/audit`.
+  - Checked with curl on `next start` and the tree database. Not checked: submitting the login form in a browser.
+  - Fixed after review: the worker loads `.env` and names its database; uploads up to 50 MB pass middleware; changing a password ends that user's sessions.
+- **Earlier State (2026-12-31, P18 voice, branch `feat/voice-sarvam`)**: Sarvam STT/TTS (`lib/voice/sarvam.ts`, `/api/tts`), backups Groq Whisper and device voices; recordings now go to Sarvam.
   - Answers stream as `partial` SSE events, each sentence after its trust-gate check; voice answers are short; the model and store are shared per process and warmed at start (`instrumentation.ts`).
   - Interrupting: mic level compared with playback level (`interruptionDetector`); simulated 2219/2592 caught, 0 self-interruptions. Checked with a simulated mic; the owner confirmed a real mic works (2026-12-31).
   - Groq free limit is 100 requests/day per model: chat falls back 120b -> 20b -> passages only. Retrieval eval 56/84, 0 regressions.

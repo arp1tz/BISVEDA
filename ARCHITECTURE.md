@@ -360,7 +360,7 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 
 | Method & path | Role | Purpose |
 |---|---|---|
-| `POST /api/admin/login`, `POST /api/admin/logout` | – | scrypt check → HMAC-signed session cookie `{uid, role, exp}` |
+| `POST /api/admin/login` (`{action:"logout"}` signs out) · `GET /api/admin/me` | – | scrypt check → HMAC-signed session cookie `{uid, role, exp}` |
 | `POST /api/admin/upload` (multipart) | S | validate + store + create version + job → `{version_id, job_id}` |
 | `GET /api/admin/jobs?state=` · `GET /api/admin/jobs/{id}` | S | job list / detail incl. logs and progress (UI polls every 2 s while running) |
 | `POST /api/admin/jobs/{id}/retry` · `POST /api/admin/versions/{id}/reprocess` | S | re-queue |
@@ -369,7 +369,7 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 | `PATCH /api/admin/versions/{id}/metadata` | S (draft/staged), O (published) | edit; audited; if a field used in `embed_text` changes → `reembed` job |
 | `POST /api/admin/versions/{id}/preview-search` | O | run a query against this staged version only (dry run before approval) |
 | `POST /api/admin/versions/{id}/approve` · `/reject` | O | publish transaction / reject with reason |
-| `GET /api/admin/audit?target=` | O | audit trail |
+| `GET /api/admin/audit?limit&before` | S | who did what, newest first |
 | `GET /api/docs/{id}` | public | **[change]** id may be a version uuid → serves `storage/originals`, plus the legacy doc ids |
 | `POST /api/chat` | public | **unchanged contract** (SSE `stage` / `response` / `error`) |
 
@@ -386,7 +386,10 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 - `users` table seeded by `scripts/db/create-user.ts` (no default password; the first-run CLI prompts for one).
 - Session cookie = base64(payload) + HMAC-SHA256 with `SESSION_SECRET` (env, required ≥ 32 bytes). Middleware verifies the signature and expiry with Web Crypto (Edge-compatible), and route handlers check the role.
 - `SameSite=Lax`, `HttpOnly`, `Secure` in production. State-changing admin routes also require an `Origin` header matching the host (CSRF).
-- Every state change writes `audit_log`.
+- Every state change writes `audit_log` with the user; sign-in is logged too. `user:create` is not logged (no signed-in actor).
+- The payload also holds a fingerprint of the password hash; `requireRole` compares it, so changing a password ends that user's sessions.
+- The origin check is in middleware (all unsafe methods under `/api/admin`, login and logout included). Every admin route also re-reads the user with `requireRole`.
+- Sign-in lockout is held in memory: 5 failures per username or 20 per address, 5 minutes.
 
 ## 12. Configuration (env)
 

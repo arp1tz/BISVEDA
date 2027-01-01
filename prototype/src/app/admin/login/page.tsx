@@ -1,16 +1,24 @@
 "use client";
 
 import React, { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ShieldCheck, Lock, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ShieldCheck, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { AppHeader } from "@/components/chat/v9/AppHeader";
 import { AppFooter } from "@/components/chat/v9/AppFooter";
 
-function AdminLoginForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const from = searchParams.get("from") || "/admin";
+/** Only a path on this site may be opened after signing in. */
+function localPath(from: string | null): string {
+  if (!from) return "/admin";
+  const url = new URL(from, window.location.origin);
+  if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return "/admin";
+  return url.pathname + url.search;
+}
 
+function AdminLoginForm() {
+  const searchParams = useSearchParams();
+  const from = searchParams.get("from");
+
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +26,7 @@ function AdminLoginForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password) return;
+    if (!username || !password) return;
     setError(null);
     setLoading(true);
 
@@ -26,7 +34,7 @@ function AdminLoginForm() {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ username, password }),
       });
 
       const data = await res.json();
@@ -34,10 +42,11 @@ function AdminLoginForm() {
         throw new Error(data.error || "Authentication failed");
       }
 
-      router.push(from);
-      router.refresh();
+      // A full page load: the footer link preloads /admin while signed out, and the router would
+      // reuse that remembered redirect back to this page.
+      window.location.assign(localPath(from));
     } catch (err: any) {
-      setError(err.message || "Invalid administrator password. Please try again.");
+      setError(err.message || "Sign-in failed. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -65,10 +74,35 @@ function AdminLoginForm() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
+            htmlFor="admin-username"
+            className="block text-xs font-semibold text-[#0F172A] mb-1.5 uppercase tracking-wider"
+          >
+            Username
+          </label>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
+              <User className="h-4 w-4" />
+            </div>
+            <input
+              id="admin-username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              required
+              autoFocus
+              className="w-full pl-9 pr-3 py-2.5 bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl text-sm text-[#0F172A] focus:outline-hidden focus:border-[#0B2A4A] focus:ring-2 focus:ring-[#0B2A4A]/10 transition-all"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
             htmlFor="admin-password"
             className="block text-xs font-semibold text-[#0F172A] mb-1.5 uppercase tracking-wider"
           >
-            Admin Password
+            Password
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
@@ -79,9 +113,8 @@ function AdminLoginForm() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter administrator password…"
+              autoComplete="current-password"
               required
-              autoFocus
               className="w-full pl-9 pr-10 py-2.5 bg-[#F7F8FA] border border-[#E5E7EB] rounded-xl text-sm text-[#0F172A] placeholder-[#64748B] focus:outline-hidden focus:border-[#0B2A4A] focus:ring-2 focus:ring-[#0B2A4A]/10 transition-all"
             />
             <button
@@ -93,14 +126,11 @@ function AdminLoginForm() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <p className="mt-1.5 text-[11px] text-[#64748B]">
-            Internal access key: <code className="bg-slate-100 text-[#0B2A4A] px-1.5 py-0.5 rounded font-mono font-bold">bisveda2026</code>
-          </p>
         </div>
 
         <button
           type="submit"
-          disabled={loading || !password}
+          disabled={loading || !username || !password}
           className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0B2A4A] text-white hover:bg-[#081e36] text-sm font-semibold shadow-xs disabled:opacity-40 transition-colors cursor-pointer"
         >
           <span>{loading ? "Authenticating…" : "Sign In to Console"}</span>

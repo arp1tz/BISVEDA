@@ -9,7 +9,8 @@ This document outlines the step-by-step 5-minute live demonstration flow for the
 2. Check environment variables are populated:
    - `GROQ_API_KEY` (Llama-3.3-70b-versatile for pipeline reasoning)
    - `GEMINI_API_KEY` (Gemini 2.5 Flash for vision image inspection)
-   - `ADMIN_PASSWORD` (default: `bisveda2026`)
+   - `SESSION_SECRET` (random text of at least 32 bytes; without it nobody can sign in)
+3. Create a staff account (the password is asked for, there is no default): `npm run user:create -- --username <name> --role admin` from `prototype/`.
 
 ---
 
@@ -85,7 +86,7 @@ This document outlines the step-by-step 5-minute live demonstration flow for the
 
 ### Step 9: Employee Console & Knowledge Graph (`/admin`)
 - Navigate to `http://localhost:3000/admin`.
-- If unauthenticated, redirect to `/admin/login` → enter admin password (`bisveda2026`).
+- If unauthenticated, redirect to `/admin/login` → sign in with an account made by `npm run user:create`.
 - **Showcase:**
   1. **Knowledge Graph Tab:**
      - Dark canvas `#1e1e1e` Obsidian-style force-directed graph rendering all 320 nodes and 343 edges.
