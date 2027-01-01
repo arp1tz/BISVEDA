@@ -61,171 +61,23 @@ interface AmendmentRecord {
   gazette_ref: string;
 }
 
-// Edition and amendment registry, taken only from what the uploaded PDFs print (cover page and the
-// amendment slips bound into them). Nothing here comes from outside those files; when a PDF does not state
-// something (an edition year, an amendment's content) it says so instead of filling it in.
-// Staff can add later revisions and amendments with the buttons on this tab.
-const DEFAULT_VERSION_HISTORIES: Record<
-  string,
-  { revisions: VersionRevision[]; amendments: AmendmentRecord[] }
-> = {
-  "IS 4151": {
-    revisions: [
-      {
-        id: "v-4151-1993",
-        version: "Third Revision",
-        year: 1993,
-        status: "active",
-        effective_date: "Published October 1993, reaffirmed 2008",
-        gazette_notification: "Uploaded PDF: second reprint, January 2006, including Amendments No. 1 and 2",
-        summary: "Edition held in the knowledge base and cited in answers: protective helmets for motorcycle riders.",
-      },
-    ],
-    amendments: [
-      {
-        id: "amd-4151-1",
-        amendment_number: 1,
-        date: "September 1998",
-        clause_affected: "Clauses 5.1, 6.3, 6.6",
-        summary: "Helmet sizes matched to headform sizes 500 to 620 mm per IS 7692 : 1993; padding to cover the areas above plane AA; note added to 6.6.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 3",
-      },
-      {
-        id: "amd-4151-2",
-        amendment_number: 2,
-        date: "January (year not legible in scan)",
-        clause_affected: "Fig. 7 (page 14)",
-        summary: "Figure 7 substituted.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 3",
-      },
-    ],
-  },
-  "IS 2925": {
-    revisions: [
-      {
-        id: "v-2925-1984",
-        version: "Second Revision",
-        year: 1984,
-        status: "active",
-        effective_date: "1984 edition",
-        summary: "Edition held in the knowledge base and cited in answers: industrial safety helmets.",
-      },
-    ],
-    amendments: [],
-  },
-  "IS 1417": {
-    revisions: [
-      {
-        id: "v-1417-1999",
-        version: "Third Revision",
-        year: 1999,
-        status: "active",
-        effective_date: "Published December 1999, reaffirmed",
-        gazette_notification: "Uploaded PDF, with Amendments No. 1, 2 and 3 bound in",
-        summary: "Edition held in the knowledge base and cited in answers: gold fineness grades and hallmark marking.",
-      },
-      {
-        id: "v-8844",
-        version: "IS 8844 (withdrawn)",
-        year: null,
-        status: "withdrawn",
-        effective_date: "Superseded by IS 1417 : 1999",
-        summary: "The IS 1417 : 1999 cover states it supersedes IS 8844, which stands withdrawn.",
-      },
-    ],
-    amendments: [
-      {
-        id: "amd-1417-1",
-        amendment_number: 1,
-        date: "December 2004",
-        clause_affected: "Clause 4.1 (notes)",
-        summary: "Gold alloys for jewellery/artefacts and gold solders to be free from iridium and ruthenium.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 4",
-      },
-      {
-        id: "amd-1417-2",
-        amendment_number: 2,
-        date: "December 2007",
-        clause_affected: "Clauses 4.1, 5.2, 6.1, 6.2",
-        summary: "Grade 708 (17 carat) added; hallmarked articles to carry BIS mark, purity grade/fineness, assay centre mark, year letter and jeweller's mark; clause 6.1.4 added; 6.2 substituted.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 6",
-      },
-      {
-        id: "amd-1417-3",
-        amendment_number: 3,
-        date: "June 2010",
-        clause_affected: "Clauses 6.1.4, 6.2(d)",
-        summary: "Clause 6.1.4 and item 6.2(d) deleted.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 8",
-      },
-    ],
-  },
-  "IS 1418": {
-    revisions: [
-      {
-        id: "v-1418-2009",
-        version: "Current edition in knowledge base",
-        year: 2009,
-        status: "active",
-        effective_date: "2009 edition",
-        summary: "Edition held in the knowledge base and cited in answers: cupellation (fire assay) method for gold.",
-      },
-    ],
-    amendments: [],
-  },
-  "IS 15820": {
-    revisions: [
-      {
-        id: "v-15820-2009",
-        version: "Current edition in knowledge base",
-        year: 2009,
-        status: "active",
-        effective_date: "2009 edition",
-        summary: "Edition held in the knowledge base and cited in answers: competence of assaying and hallmarking centres.",
-      },
-    ],
-    amendments: [],
-  },
-  "IS 9873 (Part 3)": {
-    revisions: [
-      {
-        id: "v-9873-3-1999",
-        version: "First Revision",
-        year: 1999,
-        status: "active",
-        effective_date: "1999 edition (adopted from ISO 8124-3 : 1997)",
-        gazette_notification: "Uploaded PDF, with Amendments No. 1, 2 and 3 bound in",
-        summary: "Edition held in the knowledge base and cited in answers: migration of certain elements (and phthalates, per Amendment No. 3).",
-      },
-    ],
-    amendments: [
-      {
-        id: "amd-9873-3-1",
-        amendment_number: 1,
-        date: "August 2009",
-        clause_affected: "See amendment slip",
-        summary: "Later deleted by Amendment No. 2.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 13",
-      },
-      {
-        id: "amd-9873-3-2",
-        amendment_number: 2,
-        date: "October 2010",
-        clause_affected: "National Foreword; new National Annex A",
-        summary: "Amendment No. 1 deleted; National Annex A added with BIS certification marking and the details to be marked on each toy and its packing.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 13",
-      },
-      {
-        id: "amd-9873-3-3",
-        amendment_number: 3,
-        date: "July 2011",
-        clause_affected: "Designation, title, National Foreword",
-        summary: "Title changed to 'Migration of certain elements and phthalates'; designation simplified to IS 9873 (Part 3) : 1999.",
-        gazette_ref: "Amendment slip in uploaded PDF, p. 4",
-      },
-    ],
-  },
-};
+type VersionHistories = Record<string, { revisions: VersionRevision[]; amendments: AmendmentRecord[] }>;
+
+/** What each published PDF itself records about its editions and bound-in amendments, from the register. */
+async function fetchVersionHistories(): Promise<VersionHistories> {
+  const res = await fetch("/api/admin/documents");
+  if (!res.ok) return {};
+  const { documents } = await res.json();
+  const histories: VersionHistories = {};
+  for (const doc of documents) {
+    const entries = doc.versions.find((v: any) => v.kind === "edition" && v.status === "published")?.printed_history ?? [];
+    if (!entries.length) continue;
+    const rows = (amendments: boolean) =>
+      entries.filter((e: any) => (e.kind === "amendment") === amendments).map((e: any) => ({ id: e.id, ...e.facts }));
+    histories[doc.id] = { revisions: rows(false), amendments: rows(true) };
+  }
+  return histories;
+}
 
 /** Any document without a registry entry: state only what the knowledge base knows. */
 function editionUnknownHistory(stdId: string): { revisions: VersionRevision[]; amendments: AmendmentRecord[] } {
@@ -257,7 +109,7 @@ export function DocumentsTab() {
   const [viewMode, setViewMode] = useState<"clauses" | "versions">("versions");
 
   // Version Control State
-  const [versionHistories, setVersionHistories] = useState(DEFAULT_VERSION_HISTORIES);
+  const [versionHistories, setVersionHistories] = useState<VersionHistories>({});
   const [showAddRevisionModal, setShowAddRevisionModal] = useState(false);
   const [showAddAmendmentModal, setShowAddAmendmentModal] = useState(false);
 
@@ -294,6 +146,9 @@ export function DocumentsTab() {
       }
     }
     loadDocs();
+    fetchVersionHistories()
+      .then((histories) => setVersionHistories((prev) => ({ ...histories, ...prev })))
+      .catch((err) => console.error("Failed to load version history:", err));
   }, []);
 
   useEffect(() => {

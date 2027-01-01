@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, tx } from "@/lib/db/client";
 import { domainKey, normalizeStandardId, slugForId } from "@/lib/ingest/ids";
-import { checkPdfBuffer, storeOriginal } from "@/lib/ingest/upload";
+import { MAX_UPLOAD_BYTES, TOO_LARGE_ERROR, checkPdfBuffer, storeOriginal } from "@/lib/ingest/upload";
+import { requireRole } from "@/lib/auth/require-role";
+import { ROLES } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -28,7 +30,10 @@ interface IngestRecordRow {
 }
 
 /** Lists the most recent document versions with their latest job, and whether an ingestion worker is running. */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
   const [rows, workers] = await Promise.all([
     query<IngestRecordRow>(
       `SELECT v.id AS version_id, v.document_id, d.title, d.domain, d.doc_type, v.kind, v.amendment_no,
@@ -108,6 +113,15 @@ function parseTerms(raw: string): string[] {
  * doc_class, version (edition label), kind ("edition" | "amendment"), amendment_no, product_terms.
  */
 export async function POST(req: NextRequest) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
+  // Checked before parsing: a body over the middleware limit arrives cut short and would not parse.
+  // The extra megabyte is for the other form fields; the file itself is checked again below.
+  if (Number(req.headers.get("content-length")) > MAX_UPLOAD_BYTES + 1024 * 1024) {
+    return NextResponse.json({ error: TOO_LARGE_ERROR }, { status: 413 });
+  }
+
   let form: FormData;
   try {
     form = await req.formData();
@@ -182,8 +196,6 @@ export async function POST(req: NextRequest) {
   }
 
   const filePath = await storeOriginal(check.sha256, buf);
-  const uploadedByLabel = "Staff upload";
-
   try {
     const result = await tx(async (client) => {
       const slugBase = slugForId(norm.id) || "doc";
@@ -198,8 +210,8 @@ export async function POST(req: NextRequest) {
       const version = await client.query<{ id: string }>(
         `INSERT INTO document_versions
            (document_id, kind, base_version_id, edition_label, edition_year, amendment_no, status, file_sha256, file_path,
-            file_name, file_bytes, extracted_meta)
-         VALUES ($1, $2, $3, $4, $5, $6, 'uploaded', $7, $8, $9, $10, $11)
+            file_name, file_bytes, extracted_meta, uploaded_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'uploaded', $7, $8, $9, $10, $11, $12)
          RETURNING id`,
         [
           norm.id,
@@ -214,17 +226,22 @@ export async function POST(req: NextRequest) {
           check.bytes,
           JSON.stringify({
             doc_class: docClass,
-            uploaded_by_label: uploadedByLabel,
+            uploaded_by_label: user.username,
             submitted_title: title,
             submitted_id: rawId,
             submitted_product_terms: productTerms,
           }),
+          user.id,
         ],
       );
       const versionId = version.rows[0].id;
       const job = await client.query<{ id: string }>(
         `INSERT INTO ingestion_jobs (version_id, type, state) VALUES ($1, 'ingest', 'queued') RETURNING id`,
         [versionId],
+      );
+      await client.query(
+        `INSERT INTO audit_log (user_id, action, target_kind, target_id, after) VALUES ($1, 'version.upload', 'document_version', $2, $3)`,
+        [user.id, versionId, JSON.stringify({ status: "uploaded", document_id: norm.id, file_name: file.name })],
       );
       return { versionId, jobId: job.rows[0].id };
     });

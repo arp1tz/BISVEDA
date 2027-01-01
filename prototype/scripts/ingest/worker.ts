@@ -14,10 +14,11 @@
  * The worker writes a heartbeat so the admin page can say whether it is running.
  */
 
+import "../kb/load-env"; // must stay first: later imports read .env values as they load
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { closePool, getPool, query, tx } from "../../src/lib/db/client";
+import { DEFAULT_DATABASE_URL, closePool, getPool, query, tx } from "../../src/lib/db/client";
 import { EMBED_MODEL_TAG, generateEmbedding } from "../../src/lib/embeddings";
 import { slugForId } from "../../src/lib/ingest/ids";
 import { buildGraphFragment, findClauseLinks } from "../../src/lib/ingest/links";
@@ -339,8 +340,17 @@ async function processJob(job: ClaimedJob) {
   }
 }
 
+/** The database name only, never the URL or password. */
+function databaseName(): string {
+  try {
+    return new URL(process.env.DATABASE_URL || DEFAULT_DATABASE_URL).pathname.slice(1) || "(default)";
+  } catch {
+    return "(unreadable DATABASE_URL)";
+  }
+}
+
 async function main() {
-  console.log(`[worker] ingestion worker ${WORKER_ID} started${once ? " (--once)" : ""}; storage ${STORAGE_ROOT}`);
+  console.log(`[worker] ingestion worker ${WORKER_ID} started${once ? " (--once)" : ""}; database ${databaseName()}; storage ${STORAGE_ROOT}`);
   for (;;) {
     await heartbeat(null);
     await reclaimExpired();

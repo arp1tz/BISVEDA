@@ -222,6 +222,7 @@ CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NO
 - `graph_nodes` (new table) holds the imported graph.json nodes verbatim. Edges keep the old `REFERENCES` type, and `evidence` holds the old `source` text. R2 rebuilds the graph from the clause tree.
 - Labs keep `standards_in_scope text[]` instead of a `lab_standards` join table. Labs, AHCs and graph nodes carry an `ord` column so listings keep their JSON order.
 - Imported clauses are one row per distinct (label, title, breadcrumb). The parent is the nearest numeric ancestor seen so far, best effort. R2 replaces this with real clause-tree induction.
+- `printed_history` (`0003`, P19.2) holds what an original PDF prints about earlier editions, or has bound into it as amendment slips. Rows are keyed by the file's sha256 (`document_id`, `entry_id`, `kind`, `source`, `facts` jsonb), so they are not uploads or versions and never move to a later edition.
 
 **Searchable set** = chunks whose `version_id` belongs to a `published` edition, plus `published` amendments of that edition. One SQL view `searchable_chunks` encodes this, and every retrieval query goes through it. Staged versions are searchable only through the officer's preview endpoint (§9).
 
@@ -360,17 +361,18 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 
 | Method & path | Role | Purpose |
 |---|---|---|
-| `POST /api/admin/login`, `POST /api/admin/logout` | – | scrypt check → HMAC-signed session cookie `{uid, role, exp}` |
+| `POST /api/admin/login` (`{action:"logout"}` signs out) · `GET /api/admin/me` | – | scrypt check → HMAC-signed session cookie `{uid, role, exp}` |
 | `POST /api/admin/upload` (multipart) | S | validate + store + create version + job → `{version_id, job_id}` |
 | `GET /api/admin/jobs?state=` · `GET /api/admin/jobs/{id}` | S | job list / detail incl. logs and progress (UI polls every 2 s while running) |
 | `POST /api/admin/jobs/{id}/retry` · `POST /api/admin/versions/{id}/reprocess` | S | re-queue |
-| `GET /api/admin/documents` · `GET /api/admin/documents/{id}` | S | documents with versions and counts |
+| `GET /api/admin/documents` · `GET /api/admin/documents/{id}` | S | every edition and amendment with status, dates, who uploaded and approved, clauses named, changed and not found, and printed history. `{id}` is the document id or link id |
 | `GET /api/admin/versions/{id}` · `/clauses` · `/chunks?clause=` | S | inspector (clause tree, chunks, edges, extracted metadata, warnings) |
-| `PATCH /api/admin/versions/{id}/metadata` | S (draft/staged), O (published) | edit; audited; if a field used in `embed_text` changes → `reembed` job |
+| `PATCH /api/admin/ingest/{versionId}` `{title?, edition_label?, edition_year?, product_terms?}` | S (not yet published), O (published, superseded) | **as built (P19.2)**: audited; a published change bumps `index_state`. No `reembed` job |
+| `GET /api/admin/ingest/{versionId}/file` | S | PDF of any version, not cached |
 | `POST /api/admin/versions/{id}/preview-search` | O | run a query against this staged version only (dry run before approval) |
 | `POST /api/admin/versions/{id}/approve` · `/reject` | O | publish transaction / reject with reason |
-| `GET /api/admin/audit?target=` | O | audit trail |
-| `GET /api/docs/{id}` | public | **[change]** id may be a version uuid → serves `storage/originals`, plus the legacy doc ids |
+| `GET /api/admin/audit?limit&before` | S | who did what, newest first |
+| `GET\|HEAD /api/docs/{id}` | public | **as built (P19.2)**: legacy doc id (published edition), `{docId}~amd{n}`, or version uuid (stable, also when superseded); published and superseded only, all else 404. Storage file, else the original folder (same sha256). Single byte ranges, ETag = sha256. With `KB_SOURCE=json` only legacy ids, from the original folder |
 | `POST /api/chat` | public | **unchanged contract** (SSE `stage` / `response` / `error`) |
 
 ## 10. Admin UI
@@ -386,7 +388,10 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 - `users` table seeded by `scripts/db/create-user.ts` (no default password; the first-run CLI prompts for one).
 - Session cookie = base64(payload) + HMAC-SHA256 with `SESSION_SECRET` (env, required ≥ 32 bytes). Middleware verifies the signature and expiry with Web Crypto (Edge-compatible), and route handlers check the role.
 - `SameSite=Lax`, `HttpOnly`, `Secure` in production. State-changing admin routes also require an `Origin` header matching the host (CSRF).
-- Every state change writes `audit_log`.
+- Every state change writes `audit_log` with the user; sign-in is logged too. `user:create` is not logged (no signed-in actor).
+- The payload also holds a fingerprint of the password hash; `requireRole` compares it, so changing a password ends that user's sessions.
+- The origin check is in middleware (all unsafe methods under `/api/admin`, login and logout included). Every admin route also re-reads the user with `requireRole`.
+- Sign-in lockout is held in memory: 5 failures per username or 20 per address, 5 minutes.
 
 ## 12. Configuration (env)
 

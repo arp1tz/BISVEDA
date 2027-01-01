@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGraph, loadStore } from "@/lib/kb/store";
 import type { GraphApiNode, GraphApiLink, GraphApiResponse } from "@/lib/knowledge/types";
+import { requireRole } from "@/lib/auth/require-role";
+import { ROLES } from "@/lib/auth/session";
 
 export async function GET(req: NextRequest) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
   try {
     const { searchParams } = new URL(req.url);
     const focusNodeId = searchParams.get("focus") || "";
