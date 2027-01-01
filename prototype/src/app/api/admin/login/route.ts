@@ -9,7 +9,7 @@ import {
   lockedFor,
 } from "@/lib/auth/lockout";
 import { MAX_PASSWORD_LENGTH, verifyPassword } from "@/lib/auth/password";
-import { SESSION_COOKIE, SESSION_TTL_SECONDS, createSession, isSessionConfigured, type Role } from "@/lib/auth/session";
+import { SESSION_COOKIE, SESSION_TTL_SECONDS, createSession, isSessionConfigured, passwordFingerprint, type Role } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -72,7 +72,8 @@ export async function POST(req: NextRequest) {
     clearAttempts(userKey);
     forgetAttempt(addressKey);
 
-    const token = await createSession({ uid: user.id, username: user.username, role: user.role });
+    const pwd = await passwordFingerprint(user.password_hash);
+    const token = await createSession({ uid: user.id, username: user.username, role: user.role, pwd });
     if (!token) return NextResponse.json({ ok: false, error: "Sign-in is not set up on this server." }, { status: 503 });
     await query(`INSERT INTO audit_log (user_id, action, target_kind, target_id) VALUES ($1, 'auth.login', 'user', $2)`, [
       user.id,

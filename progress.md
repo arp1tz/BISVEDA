@@ -26,7 +26,7 @@ One conversational BIS assistant whose answers are cited only from the employee-
 ## 🧠 Current Context & Active State
 - **Latest State (2027-01-02, P19.1 staff accounts, branch `feat/p19-t01`, in review)**: `/admin` needs a named account (`npm run user:create`, no default password) and `SESSION_SECRET`; staff upload and reprocess, officer/admin also publish and reject, officers not their own upload; `GET /api/admin/me` and `/audit`.
   - Checked with curl on `next start` and the tree database. Not checked: submitting the login form in a browser.
-  - Open, found while testing: `npm run worker:ingest` does not load `.env`, so it uses database `bisveda` unless `DATABASE_URL` is exported; uploads over 10 MB are cut off by Next's middleware body limit.
+  - Fixed after review: the worker loads `.env` and names its database; uploads up to 50 MB pass middleware; changing a password ends that user's sessions.
 - **Earlier State (2026-12-31, P18 voice, branch `feat/voice-sarvam`)**: Sarvam STT/TTS (`lib/voice/sarvam.ts`, `/api/tts`), backups Groq Whisper and device voices; recordings now go to Sarvam.
   - Answers stream as `partial` SSE events, each sentence after its trust-gate check; voice answers are short; the model and store are shared per process and warmed at start (`instrumentation.ts`).
   - Interrupting: mic level compared with playback level (`interruptionDetector`); simulated 2219/2592 caught, 0 self-interruptions. Checked with a simulated mic; the owner confirmed a real mic works (2026-12-31).

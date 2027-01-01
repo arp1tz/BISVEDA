@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, tx } from "@/lib/db/client";
 import { domainKey, normalizeStandardId, slugForId } from "@/lib/ingest/ids";
-import { checkPdfBuffer, storeOriginal } from "@/lib/ingest/upload";
+import { MAX_UPLOAD_BYTES, TOO_LARGE_ERROR, checkPdfBuffer, storeOriginal } from "@/lib/ingest/upload";
 import { requireRole } from "@/lib/auth/require-role";
 import { ROLES } from "@/lib/auth/session";
 
@@ -115,6 +115,12 @@ function parseTerms(raw: string): string[] {
 export async function POST(req: NextRequest) {
   const user = await requireRole(req, ...ROLES);
   if (user instanceof NextResponse) return user;
+
+  // Checked before parsing: a body over the middleware limit arrives cut short and would not parse.
+  // The extra megabyte is for the other form fields; the file itself is checked again below.
+  if (Number(req.headers.get("content-length")) > MAX_UPLOAD_BYTES + 1024 * 1024) {
+    return NextResponse.json({ error: TOO_LARGE_ERROR }, { status: 413 });
+  }
 
   let form: FormData;
   try {

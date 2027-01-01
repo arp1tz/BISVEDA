@@ -16,6 +16,7 @@ export interface Session {
   uid: string;
   username: string;
   role: Role;
+  pwd: string; // passwordFingerprint of the password this session was signed in with
   exp: number; // seconds since 1970
 }
 
@@ -53,11 +54,17 @@ function sameString(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** Short fingerprint of a stored password hash. A new password gives a new one, which ends old sessions. */
+export async function passwordFingerprint(passwordHash: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(passwordHash)));
+  return Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function isSessionConfigured(): Promise<boolean> {
   return (await secretKey()) !== null;
 }
 
-export async function createSession(user: { uid: string; username: string; role: Role }): Promise<string | null> {
+export async function createSession(user: Omit<Session, "exp">): Promise<string | null> {
   const key = await secretKey();
   if (!key) return null;
   const payload: Session = { ...user, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS };
@@ -77,8 +84,9 @@ export async function verifySession(value: string | undefined): Promise<Session 
 
     const s = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as Partial<Session> | null;
     if (!s || typeof s.uid !== "string" || typeof s.username !== "string" || !ROLES.includes(s.role as Role)) return null;
+    if (typeof s.pwd !== "string" || !/^[0-9a-f]{16}$/.test(s.pwd)) return null;
     if (typeof s.exp !== "number" || s.exp <= Date.now() / 1000) return null;
-    return { uid: s.uid, username: s.username, role: s.role as Role, exp: s.exp };
+    return { uid: s.uid, username: s.username, role: s.role as Role, pwd: s.pwd, exp: s.exp };
   } catch {
     return null;
   }

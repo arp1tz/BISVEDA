@@ -11,6 +11,8 @@ import path from "path";
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
+export const TOO_LARGE_ERROR = `The file is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`;
+
 export const STORAGE_ROOT = process.env.STORAGE_DIR
   ? path.resolve(process.env.STORAGE_DIR)
   : path.join(process.cwd(), "storage");
@@ -23,7 +25,7 @@ export type UploadCheck =
 export function checkPdfBuffer(buf: Buffer): UploadCheck {
   if (buf.length === 0) return { ok: false, status: 400, error: "The file is empty." };
   if (buf.length > MAX_UPLOAD_BYTES) {
-    return { ok: false, status: 413, error: `The file is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.` };
+    return { ok: false, status: 413, error: TOO_LARGE_ERROR };
   }
   if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") {
     return { ok: false, status: 400, error: "Not a PDF: the file does not start with the %PDF- signature." };

@@ -387,6 +387,7 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 - Session cookie = base64(payload) + HMAC-SHA256 with `SESSION_SECRET` (env, required ≥ 32 bytes). Middleware verifies the signature and expiry with Web Crypto (Edge-compatible), and route handlers check the role.
 - `SameSite=Lax`, `HttpOnly`, `Secure` in production. State-changing admin routes also require an `Origin` header matching the host (CSRF).
 - Every state change writes `audit_log` with the user; sign-in is logged too. `user:create` is not logged (no signed-in actor).
+- The payload also holds a fingerprint of the password hash; `requireRole` compares it, so changing a password ends that user's sessions.
 - The origin check is in middleware (all unsafe methods under `/api/admin`, login and logout included). Every admin route also re-reads the user with `requireRole`.
 - Sign-in lockout is held in memory: 5 failures per username or 20 per address, 5 minutes.
 
