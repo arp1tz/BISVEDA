@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { ShieldCheck, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { AppHeader } from "@/components/chat/v9/AppHeader";
 import { AppFooter } from "@/components/chat/v9/AppFooter";
@@ -15,7 +15,6 @@ function localPath(from: string | null): string {
 }
 
 function AdminLoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const from = searchParams.get("from");
 
@@ -43,8 +42,9 @@ function AdminLoginForm() {
         throw new Error(data.error || "Authentication failed");
       }
 
-      router.push(localPath(from));
-      router.refresh();
+      // A full page load: the footer link preloads /admin while signed out, and the router would
+      // reuse that remembered redirect back to this page.
+      window.location.assign(localPath(from));
     } catch (err: any) {
       setError(err.message || "Sign-in failed. Please try again.");
     } finally {
