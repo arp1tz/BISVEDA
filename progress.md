@@ -24,7 +24,10 @@ One conversational BIS assistant whose answers are cited only from the employee-
 - [x] P11: Landing attach/voice UX + working TTS + multilingual layer -> Status: Complete (+ attach menu with preview, Groq Whisper mic, hands-free voice chat, chunked read-aloud, language/script detection with English working query, localized replies, `eval:multi` 23/24)
 
 ## 🧠 Current Context & Active State
-- **Latest State (2027-01-02, P19.1 staff accounts, branch `feat/p19-t01`, in review)**: `/admin` needs a named account (`npm run user:create`, no default password) and `SESSION_SECRET`; staff upload and reprocess, officer/admin also publish and reject, officers not their own upload; `GET /api/admin/me` and `/audit`.
+- **Latest State (2027-01-02, P19.2 document register and source PDFs, branch `feat/p19-t02`, in review)**: `/api/docs/{id}` serves published PDFs from storage (also `is-x~amdN`, superseded editions by version uuid, byte ranges); `GET /api/admin/documents`, `PATCH /api/admin/ingest/{versionId}`; printed history moved to `0003`.
+  - Checked over HTTP (upload, publish, supersede, amendment, KB_SOURCE=json, fresh database). Also fixed: publishing an amendment that matched a clause failed with a 500.
+  - Some page numbers in the printed history do not match the PDFs (kept word for word; see the T02 review).
+- **Earlier State (2027-01-02, P19.1 staff accounts, branch `feat/p19-t01`, in review)**: `/admin` needs a named account (`npm run user:create`, no default password) and `SESSION_SECRET`; staff upload and reprocess, officer/admin also publish and reject, officers not their own upload; `GET /api/admin/me` and `/audit`.
   - Checked with curl on `next start` and the tree database. Not checked: submitting the login form in a browser.
   - Fixed after review: the worker loads `.env` and names its database; uploads up to 50 MB pass middleware; changing a password ends that user's sessions.
 - **Earlier State (2026-12-31, P18 voice, branch `feat/voice-sarvam`)**: Sarvam STT/TTS (`lib/voice/sarvam.ts`, `/api/tts`), backups Groq Whisper and device voices; recordings now go to Sarvam.

@@ -11,6 +11,9 @@
  *        amendment: needs a published base edition; the clauses it changes are marked as amended.
  * POST { action: "reject", reason?: string }     a staged version is never searchable.
  * POST { action: "reprocess" }                    a failed, staged or rejected version is queued again.
+ * PATCH { title?, edition_label?, edition_year?, product_terms? }   corrects the details of a version.
+ *        Not yet published: any role. Published or superseded: officer or admin.
+ *        On the published edition, title and product words are the document's, so readers see them.
  * Every decision writes audit_log and publishing bumps index_state, so running stores reload.
  * Any signed-in role may inspect and reprocess. Only an officer or admin may publish or reject, and
  * an officer may not publish their own upload.
@@ -22,6 +25,7 @@ import { query, tx } from "@/lib/db/client";
 import { invalidateStoreCache } from "@/lib/kb/store";
 import { requireRole } from "@/lib/auth/require-role";
 import { ROLES } from "@/lib/auth/session";
+import { compareMetadata } from "@/lib/ingest/metadata";
 
 export const runtime = "nodejs";
 
@@ -247,8 +251,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         );
         for (const c of marked.rows) {
           await client.query(
-            `INSERT INTO edges (src_kind, src_id, dst_kind, dst_id, type, version_id, evidence) VALUES ('version', $1, 'clause', $2, 'AMENDS', $1, $3)`,
-            [versionId, c.id, `Amendment No. ${v.amendment_no} changes ${c.number}`],
+            `INSERT INTO edges (src_kind, src_id, dst_kind, dst_id, type, version_id, evidence) VALUES ('version', $1, 'clause', $2, 'AMENDS', $4, $3)`,
+            [versionId, c.id, `Amendment No. ${v.amendment_no} changes ${c.number}`, versionId],
           );
         }
         await client.query(`UPDATE index_state SET version = version + 1, changed_at = now() WHERE id = 1`);
@@ -332,5 +336,131 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
     if (err instanceof DecisionError) return NextResponse.json({ error: err.message, ...err.extra }, { status: err.status });
     console.error("[ingest] decision failed:", err);
     return NextResponse.json({ error: "The decision could not be saved. Check the server log." }, { status: 500 });
+  }
+}
+
+interface Details {
+  title?: string;
+  edition_label?: string | null;
+  edition_year?: number | null;
+  product_terms?: string[];
+}
+
+function readDetails(body: unknown): Details {
+  const bad = (message: string) => new DecisionError(message, 400);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw bad("Send the fields to change as JSON.");
+  const out: Details = {};
+  for (const [key, value] of Object.entries(body)) {
+    const text = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim() : null;
+    if (key === "title") {
+      if (!text || text.length > 300) throw bad("The title must be 1 to 300 characters.");
+      out.title = text;
+    } else if (key === "edition_label") {
+      if ((value !== null && text === null) || (text?.length ?? 0) > 100) throw bad("The edition label must be up to 100 characters.");
+      out.edition_label = text || null;
+    } else if (key === "edition_year") {
+      if (value !== null && !(Number.isInteger(value) && (value as number) >= 1900 && (value as number) <= 2100)) {
+        throw bad("The year must be between 1900 and 2100, or null.");
+      }
+      out.edition_year = value as number | null;
+    } else if (key === "product_terms") {
+      if (!Array.isArray(value) || value.some((t) => typeof t !== "string")) throw bad("Product words must be a list of words.");
+      const terms = Array.from(new Set((value as string[]).map((t) => t.trim().toLowerCase()).filter(Boolean)));
+      if (terms.length > 20 || terms.some((t) => t.length < 3 || t.length > 60)) {
+        throw bad("Enter up to 20 product words of 3 to 60 characters each.");
+      }
+      out.product_terms = terms;
+    } else {
+      throw bad(`Only title, edition_label, edition_year and product_terms can be changed, not "${key}".`);
+    }
+  }
+  if (!Object.keys(out).length) throw bad("Nothing to change.");
+  return out;
+}
+
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ versionId: string }> }) {
+  const user = await requireRole(req, ...ROLES);
+  if (user instanceof NextResponse) return user;
+
+  const { versionId } = await params;
+  if (!UUID_RE.test(versionId)) return NextResponse.json({ error: "Unknown version." }, { status: 404 });
+
+  try {
+    const wanted = readDetails(await req.json().catch(() => null));
+    const result = await tx(async (client) => {
+      const cur = await client.query<Record<string, any>>(
+        `SELECT v.document_id, v.kind, v.status, v.amendment_no, v.edition_label, v.edition_year, v.extracted_meta,
+                d.title, d.product_terms
+           FROM document_versions v JOIN documents d ON d.id = v.document_id
+          WHERE v.id = $1 FOR UPDATE OF v, d`,
+        [versionId],
+      );
+      const v = cur.rows[0];
+      if (!v) throw new DecisionError("Unknown version.", 404);
+      const visible = v.status === "published" || v.status === "superseded";
+      if (visible && user.role === "staff") {
+        throw new DecisionError("Only an officer or admin can change a published version.", 403);
+      }
+      if (wanted.product_terms && (v.kind !== "edition" || v.status === "superseded")) {
+        throw new DecisionError("Product words belong to an edition that is published or waiting to be.", 409);
+      }
+
+      const meta = v.extracted_meta ?? {};
+      const current = v.kind === "edition" && v.status === "published";
+      const now: Required<Details> = {
+        title: current ? v.title : meta.submitted_title ?? v.title,
+        edition_label: v.edition_label,
+        edition_year: v.edition_year,
+        product_terms: current ? v.product_terms : meta.submitted_product_terms ?? [],
+      };
+      const changed = (Object.keys(wanted) as (keyof Details)[]).filter((k) => JSON.stringify(wanted[k]) !== JSON.stringify(now[k]));
+      if (!changed.length) return { changed, publishedChange: false };
+      const next = { ...now, ...wanted };
+
+      const patch: Record<string, unknown> = {};
+      if (changed.includes("title")) patch.submitted_title = next.title;
+      if (changed.includes("product_terms")) patch.submitted_product_terms = next.product_terms;
+      // The differences from what the PDF says are shown to the officer, so they follow the correction.
+      if (meta.detected) {
+        patch.mismatches = compareMetadata(
+          { standard_id: v.document_id, title: next.title, edition_year: next.edition_year, kind: v.kind, amendment_no: v.amendment_no },
+          meta.detected,
+        );
+      }
+      await client.query(
+        `UPDATE document_versions
+            SET edition_label = $2, edition_year = $3, extracted_meta = COALESCE(extracted_meta, '{}'::jsonb) || $4::jsonb
+          WHERE id = $1`,
+        [versionId, next.edition_label, next.edition_year, JSON.stringify(patch)],
+      );
+      if (current) {
+        await client.query(`UPDATE documents SET title = $2, product_terms = $3, updated_at = now() WHERE id = $1`, [
+          v.document_id,
+          next.title,
+          next.product_terms,
+        ]);
+        await client.query(`UPDATE graph_nodes SET props = jsonb_strip_nulls(COALESCE(props, '{}'::jsonb) || $2::jsonb) WHERE id = $1`, [
+          `std:${v.document_id}`,
+          JSON.stringify({
+            ...(changed.includes("title") && { title: next.title }),
+            ...(changed.includes("edition_year") && { year: next.edition_year }),
+          }),
+        ]);
+      }
+      if (visible) await client.query(`UPDATE index_state SET version = version + 1, changed_at = now() WHERE id = 1`);
+      const pick = (d: Details) => JSON.stringify(Object.fromEntries(changed.map((k) => [k, d[k]])));
+      await client.query(
+        `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.edit', 'document_version', $1, $2, $3, $4)`,
+        [versionId, pick(now), pick(next), user.id],
+      );
+      return { changed, publishedChange: visible };
+    });
+
+    if (result.publishedChange) invalidateStoreCache();
+    return NextResponse.json({ version_id: versionId, changed: result.changed });
+  } catch (err: any) {
+    if (err instanceof DecisionError) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error("[ingest] edit failed:", err);
+    return NextResponse.json({ error: "The change could not be saved. Check the server log." }, { status: 500 });
   }
 }
