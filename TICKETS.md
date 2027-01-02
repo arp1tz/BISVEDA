@@ -19,9 +19,10 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | T01 | Staff accounts, roles and named actions | Backend | none | done, checked in the app |
 | T02 | Document register and source PDFs from the database | Backend | T01 | done, checked in the app |
 | T03 | Sign-in, roles and activity screens | Frontend | T01 | done, checked in the app |
-| T04 | Upload, review and edition history screens | Frontend | T02, T03, T19 | ready |
-| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | built, in review |
-| T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19 | ready |
+| T04 | Upload, review and edition history screens | Frontend | T02, T03, T19, T20 | ready |
+| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | done, checked in the app |
+| T20 | Correct misread text before publishing (before T04 and T05) | Backend | T19 | in progress |
+| T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19, T20 | ready |
 | T06 | Text positions for citations | Backend | T02 | ready |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |
 | T08 | Read PDF and Word attachments in chat | Backend | none | ready |
@@ -82,6 +83,7 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 **Read.** T02; `src/components/admin/IngestionTab.tsx`; `src/components/admin/DocumentsTab.tsx`; `src/app/api/admin/ingest/route.ts` and `[versionId]/route.ts`.
 **Build.** Upload an edition or an amendment (number, product words); real progress from the job instead of the fixed steps and the outdated "not built yet" line; worker status; retry. A review panel before approval: clause tree, text, metadata mismatches, processing log, PDF. Publish with product words and the older-edition confirmation; reject with a reason. Documents tab shows the register from T02; "Add revision" and "Add amendment" open the real upload, filled in.
 **Also, seen while checking T03.** The tab says "Documents (9 PDFs)" whatever the number is; the button says "Publish" while Activity says "Approved" (use one word); dates show as raw timestamps; the table is cut off at 1024 px; the file drop zone can't be used by keyboard; load failures in the Documents, Graph and Directory tabs are silent. Use `adminFetch` and `useConsoleUser` from `src/components/admin/console-session.tsx`.
+**Also, from T19 and T20.** Show the amendment warnings, unread lines and doubtful figures beside the page they are on. Whenever a page was read from a scan, ask the officer to compare its figures with the PDF, even without a warning (a figure in IS 4151 Amendment No. 2 reads "800mm" and raises none). Let the officer correct the changed clauses (T19) and the text (T20).
 **Acceptance.** In the browser: upload a PDF, watch real progress, review, publish, refresh, and still see it. The same for an amendment. A broken PDF shows its reason and can be retried.
 
 ## T19 Read scanned text and amendment slips correctly (backend)
@@ -89,6 +91,12 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 **Read.** `scripts/parse_pdf_json.py`; `scripts/parse_pdf.py`; `scripts/ingest/parse-original.ts`; `scripts/ingest/worker.ts`; `src/lib/ingest/structure.ts` (`buildAmendmentStructure`, `parseAmendmentTargets`); the PATCH handler in `src/app/api/admin/ingest/[versionId]/route.ts`.
 **Build.** Detect a poor text layer and read that page from its image instead, keeping whichever reading is better and logging which was used. Recognise every item form used in the real slips. Lists of several clauses in one item all count. An officer can correct the list of changed clauses before publishing (role-checked, logged); a slip with no clause found carries a clear warning. Never guess a clause number from unclear text.
 **Acceptance.** The real slips bound into IS 4151 (pages 4, 5), IS 1417 (6, 7 and 8, 9) and IS 9873 Part 3 (6 to 13, 14 and 15, 16), each uploaded as its own PDF, give the clauses printed on the page, and their stored text is readable. Pages with a good text layer are still read from it, with unchanged text. The nine published documents are not changed; report which of their pages have a poor text layer.
+
+## T20 Correct misread text before publishing (backend)
+**Problem.** Found while checking T19. The scan of Amendment No. 1 to IS 4151 is read as "S00, S20" for 500, 520 and "5.A.4" for 5.4.4. The officer is warned, but cannot correct it, and published text is quoted in answers.
+**Read.** `src/app/api/admin/ingest/[versionId]/route.ts`; `scripts/ingest/worker.ts` (chunks, embedding, staging); `src/lib/ingest/structure.ts` (`finish`); `src/lib/documents/register.ts`; `db/migrations/*`.
+**Build.** An API that lists the text of a processed version clause by clause with pages and the readings to check (`unread_lines`, `suspect_numbers`, pages read by OCR), and lets an officer or admin replace the text of a clause before it is published. The passages and their search data follow the corrected text. The original reading is kept, and who changed what is logged. Publishing waits until corrected text is searchable.
+**Acceptance.** In the running app the three misread places in the IS 4151 slip are corrected, published, and found by search with the right figures. Staff are refused, published text can't be changed, and untouched clauses keep identical passages.
 
 ## T05 Clause lookup, clause links and amendment-aware answers (backend)
 **Read.** ARCHITECTURE.md §7; `src/lib/pipeline/{normalize,retrieve,fuse,package,answer,trust,orchestrator}.ts`; `src/lib/kb/store.ts` (`amended_by`, edges); `src/lib/ingest/links.ts`.
