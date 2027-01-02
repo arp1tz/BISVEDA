@@ -373,6 +373,7 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 | `POST /api/admin/jobs/{id}/retry` · `POST /api/admin/versions/{id}/reprocess` | S | re-queue |
 | `GET /api/admin/documents` · `GET /api/admin/documents/{id}` | S | every edition and amendment with status, dates, who uploaded and approved, clauses named, changed and not found, and printed history. `{id}` is the document id or link id |
 | `GET /api/admin/versions/{id}` · `/clauses` · `/chunks?clause=` | S | inspector (clause tree, chunks, edges, extracted metadata, warnings) |
+| `GET /api/admin/ingest/{versionId}` | S | **as built (P19.4)**: version, clause tree, link counts, latest 5 jobs and up to 200 log lines of those jobs, so a correction's `reembed` job does not hide how the file was read |
 | `PATCH /api/admin/ingest/{versionId}` `{title?, edition_label?, edition_year?, product_terms?}` | S (not yet published), O (published, superseded) | **as built (P19.2)**: audited; a published change bumps `index_state`. No `reembed` job |
 | `PATCH /api/admin/ingest/{versionId}` `{affected_clauses}` | O | **as built (P19.19)**: replaces the changed-clause list of a processed amendment that is not published (published → 409). Returns `in_base` and `not_in_base`; audited. A reprocess replaces it and the job log says so |
 | `GET /api/admin/ingest/{versionId}/text` | S | **as built (P19.20)**: clauses in order with pages, text, revision, readings to check, original reading of corrected ones; open parse findings; `search_data` ready, waiting or failed |

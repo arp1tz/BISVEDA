@@ -85,12 +85,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ vers
       [versionId],
     ),
   ]);
-  const logs = jobs[0]
-    ? await query<Record<string, any>>(
-        `SELECT at, level, step, message FROM job_logs WHERE job_id = $1 ORDER BY id DESC LIMIT 60`,
-        [jobs[0].id],
-      )
-    : [];
+  // The lines of all these jobs, so a correction's small job does not hide how the file was read.
+  const logs = await query<Record<string, any>>(
+    `SELECT at, level, step, message FROM job_logs WHERE job_id = ANY($1::uuid[]) ORDER BY id DESC LIMIT 200`,
+    [jobs.map((j) => j.id)],
+  );
 
   // After text was corrected, a difference that the text no longer shows is not listed (metadata.detected keeps it).
   if (version.extracted_meta?.text_corrections) {

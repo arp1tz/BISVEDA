@@ -81,10 +81,12 @@ export function parseOriginal(pdfPath: string, tag: string): ParsedDocument {
   if (res.error) throw new Error(`Could not start the PDF parser: ${res.error.message}`);
   if (res.status !== 0 || !fs.existsSync(outJson)) {
     const detail = (res.stderr || res.stdout || "").trim().slice(0, 500);
+    // The full output is for whoever runs the worker; staff see the reason without the server's folders.
+    console.error(`[worker] parser output: ${detail}`);
     if (/FileDataError|cannot open|broken|not a pdf|format error|password/i.test(detail)) {
-      throw new PermanentError(`The PDF could not be opened (it may be corrupt or encrypted): ${detail}`);
+      throw new PermanentError(`The PDF could not be opened. It may be damaged, locked with a password, or not a PDF.`);
     }
-    throw new Error(`The PDF parser failed (exit ${res.status}): ${detail}`);
+    throw new Error(`The PDF parser failed (exit ${res.status}). The worker's own output has the details.`);
   }
 
   let parsed: any;

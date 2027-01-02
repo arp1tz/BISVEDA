@@ -403,7 +403,7 @@ async function processJob(job: ClaimedJob) {
     });
 
     await succeed(job.id, "staged");
-    await log(job.id, "info", "staged", `${structure.nodes.length - 1} clause nodes, ${structure.chunks.length} chunks. Waiting for officer approval.`);
+    await log(job.id, "info", "staged", `${structure.nodes.length - 1} clause nodes, ${structure.chunks.length} chunks. Waiting to be published.`);
   } catch (err: any) {
     const message = String(err?.message ?? err).slice(0, 1000);
     const permanent = err instanceof PermanentError;
