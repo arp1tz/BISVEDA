@@ -78,6 +78,9 @@ const heading = (kind: string, number: string, title: string) =>
   : kind === "front_matter" ? "Front matter"
   : `Clause ${number}${title ? `: ${title}` : ""}`;
 
+/** "clause 9.1", "Annex H", "Table 3". */
+const shortName = (number: string) => (/^(?:[A-H]-)?\d/.test(number) ? `clause ${number}` : number.replace(/^ANNEX /i, "Annex "));
+
 /** What the register knows about a stored node as a source. `note` says how it relates to the question. */
 export function chosenRow(version: KbVersion, row: KbClause, limit: number, note = ""): Chosen {
   const text = collapse(row.text);
@@ -159,7 +162,7 @@ export function withRelated(chosen: Chosen[]): Source[] {
     for (const row of linkedRows(c.version, c.source.text)) {
       if (links >= LINKED_MAX || budget < 200) break;
       if (has(row)) continue;
-      const add = chosenRow(c.version, row, Math.min(LINK_CHARS, budget), `referred to by ${c.row?.number ? `clause ${c.row.number}` : "the passage"}`);
+      const add = chosenRow(c.version, row, Math.min(LINK_CHARS, budget), `referred to by ${c.row?.number ? shortName(c.row.number) : "the passage"}`);
       if (!add.source.text) continue;
       budget -= add.source.text.length;
       links++;
@@ -222,13 +225,17 @@ function chosenPassage(chunk: FusedChunk): Chosen | null {
   return {
     source: {
       standard_id: chunk.standard_id,
-      title: `${name}, ${heading(row?.kind ?? "clause", chunk.clause, chunk.clause_title)}${textNote(chunk.text)}`,
+      title:
+        version?.kind === "amendment"
+          ? `${name}, Amendment No. ${version.amendment_no}`
+          : `${name}, ${heading(row?.kind ?? "clause", chunk.clause, chunk.clause_title)}${textNote(chunk.text)}`,
       clause: chunk.clause,
       page: chunk.page_start,
       url: `/api/docs/${chunk.doc_id}#page=${chunk.page_start}`,
       text: text.slice(0, PASSAGE_CHARS),
       edition_year: edition?.year,
       edition_label: edition?.label,
+      amendment_no: version?.kind === "amendment" ? version.amendment_no : undefined,
     },
     version,
     row,

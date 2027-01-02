@@ -40,6 +40,10 @@ const ABOUT_STANDARD_RE = /\b(?:requirements?|competence|criteria|IS\s*15820|mus
  * competence requirements for a hallmarking centre" (IS 15820 question). Both are easy to tell apart by words.
  */
 export function correctDirectoryIntent(intent: Intent, text: string): Intent {
+  // "Which labs can test this", "labs for IS 4151".
+  if (intent === "kb_question" && !ABOUT_STANDARD_RE.test(text) && /\b(?:(?:which|any)\s+(?:\w+\s+)?(?:labs?|laborator(?:y|ies))|(?:labs|laboratories)\s+(?:for|that|which|can))\b/i.test(text)) {
+    return "find_labs";
+  }
   // "Where can I get X tested", "labs near me", "test kahan karwaye": the lab finder.
   if (
     intent === "kb_question" &&
