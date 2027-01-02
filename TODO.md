@@ -349,6 +349,7 @@ Tickets, order and status are in `TICKETS.md`.
 - [x] P19.2 (T02) Document register and source PDFs from the database (in review)
 - [x] P19.3 (T03) Sign-in, roles and activity screens (built, in review)
 - [x] P19.4 (T04) Upload, review and edition history screens (built, in review)
+- [x] P19.5 (T05) Clause lookup, clause links and amendment-aware answers (built, in review)
 - [x] P19.19 (T19) Read scanned text and amendment slips correctly (built, in review)
 - [x] P19.20 (T20) Correct misread text before publishing (built, in review)
 

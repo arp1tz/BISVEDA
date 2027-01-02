@@ -122,7 +122,12 @@ function checkLine(line: string, pkg: EvidencePackage, sourceMap: Map<string, So
       .toLowerCase()
   );
 
+  // A cited source's title names its clause, edition year and amendment. Those match whole, never as part of
+  // a longer number, so "1993" in a title does not support "99 mm".
+  const titleFigures = new Set(validCitations.flatMap((c) => extractNumbersWithUnits(sourceMap.get(c.replace(/[\[\]]/g, ""))?.title || "")));
+
   for (const num of meaningfulNumbers) {
+    if (titleFigures.has(num)) continue;
     const cNum = cleanNumber(num);
     const digits = cNum.replace(/\D/g, "");
     // These BIS standards are often ISO-derived and some use a decimal comma
