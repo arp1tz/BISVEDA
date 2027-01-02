@@ -18,9 +18,9 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | **Core features** | | | | |
 | T01 | Staff accounts, roles and named actions | Backend | none | done, checked in the app |
 | T02 | Document register and source PDFs from the database | Backend | T01 | done, checked in the app |
-| T03 | Sign-in, roles and activity screens | Frontend | T01 | built, in review |
+| T03 | Sign-in, roles and activity screens | Frontend | T01 | done, checked in the app |
 | T04 | Upload, review and edition history screens | Frontend | T02, T03, T19 | ready |
-| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | ready |
+| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | in progress |
 | T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19 | ready |
 | T06 | Text positions for citations | Backend | T02 | ready |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |
@@ -81,6 +81,7 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 ## T04 Upload, review and edition history screens (frontend)
 **Read.** T02; `src/components/admin/IngestionTab.tsx`; `src/components/admin/DocumentsTab.tsx`; `src/app/api/admin/ingest/route.ts` and `[versionId]/route.ts`.
 **Build.** Upload an edition or an amendment (number, product words); real progress from the job instead of the fixed steps and the outdated "not built yet" line; worker status; retry. A review panel before approval: clause tree, text, metadata mismatches, processing log, PDF. Publish with product words and the older-edition confirmation; reject with a reason. Documents tab shows the register from T02; "Add revision" and "Add amendment" open the real upload, filled in.
+**Also, seen while checking T03.** The tab says "Documents (9 PDFs)" whatever the number is; the button says "Publish" while Activity says "Approved" (use one word); dates show as raw timestamps; the table is cut off at 1024 px; the file drop zone can't be used by keyboard; load failures in the Documents, Graph and Directory tabs are silent. Use `adminFetch` and `useConsoleUser` from `src/components/admin/console-session.tsx`.
 **Acceptance.** In the browser: upload a PDF, watch real progress, review, publish, refresh, and still see it. The same for an amendment. A broken PDF shows its reason and can be retried.
 
 ## T19 Read scanned text and amendment slips correctly (backend)
