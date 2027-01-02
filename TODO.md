@@ -347,6 +347,7 @@ Goal: the retrieval plane the README describes, running: PostgreSQL 16 with pgve
 ## P19: Finish the half-built features
 Tickets, order and status are in `TICKETS.md`.
 - [x] P19.2 (T02) Document register and source PDFs from the database (in review)
+- [x] P19.3 (T03) Sign-in, roles and activity screens (built, in review)
 
 ## README maintenance rule
 Whenever a `○` component in `README.md` becomes real, flip it to `●` in the same commit as the feature. The README states prototype scope plainly but positively: say what runs, label the rest "next build phase", and don't narrate individual test results or limitations beyond that.

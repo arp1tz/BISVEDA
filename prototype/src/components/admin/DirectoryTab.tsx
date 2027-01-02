@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { FlaskConical, Award, Search, ExternalLink, Calendar, MapPin, CheckCircle2, AlertCircle } from "lucide-react";
+import { adminFetch } from "./console-session";
 import type { LabRecord, AhcRecord } from "@/lib/kb/types";
 
 export function DirectoryTab() {
@@ -18,7 +19,7 @@ export function DirectoryTab() {
     async function loadDirectory() {
       setLoading(true);
       try {
-        const res = await fetch("/api/admin/directory");
+        const res = await adminFetch("/api/admin/directory");
         if (res.ok) {
           const data = await res.json();
           setLabs(data.labs || []);

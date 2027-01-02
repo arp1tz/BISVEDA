@@ -33,6 +33,8 @@ export async function middleware(request: NextRequest) {
     if (isApi) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
     const loginUrl = new URL("/admin/login", request.url);
     loginUrl.searchParams.set("from", pathname);
+    // A cookie that no longer counts means they were signed in before: the page says so.
+    if (request.cookies.has(SESSION_COOKIE)) loginUrl.searchParams.set("expired", "1");
     return NextResponse.redirect(loginUrl);
   }
 

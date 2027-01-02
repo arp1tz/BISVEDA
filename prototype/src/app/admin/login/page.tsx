@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { ShieldCheck, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { AppHeader } from "@/components/chat/v9/AppHeader";
@@ -9,14 +9,34 @@ import { AppFooter } from "@/components/chat/v9/AppFooter";
 /** Only a path on this site may be opened after signing in. */
 function localPath(from: string | null): string {
   if (!from) return "/admin";
-  const url = new URL(from, window.location.origin);
-  if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return "/admin";
-  return url.pathname + url.search;
+  try {
+    const url = new URL(from, window.location.origin);
+    if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return "/admin";
+    return url.pathname + url.search;
+  } catch {
+    return "/admin"; // not an address at all
+  }
+}
+
+const NO_CONNECTION = "Could not reach the server. Check your connection and try again.";
+
+function failureMessage(res: Response): string {
+  if (res.status === 401) return "Wrong username or password.";
+  if (res.status === 429) {
+    const seconds = Number(res.headers.get("retry-after"));
+    if (!(seconds > 0)) return "Too many failed attempts. Try again in a few minutes.";
+    const minutes = Math.ceil(seconds / 60);
+    return `Too many failed attempts. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+  }
+  if (res.status === 503) return "Sign-in is not set up on this server. Ask your administrator.";
+  return "Sign-in failed. Try again, and tell your administrator if it keeps happening.";
 }
 
 function AdminLoginForm() {
   const searchParams = useSearchParams();
   const from = searchParams.get("from");
+  const expired = searchParams.get("expired") === "1";
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -24,32 +44,44 @@ function AdminLoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Set after mount so that screen readers hear it arrive in the alert region.
+  useEffect(() => {
+    if (expired) setError("Your session has ended. Sign in again.");
+  }, [expired]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username || !password) return;
     setError(null);
     setLoading(true);
 
+    const fail = (message: string) => {
+      setError(message);
+      setLoading(false);
+      passwordRef.current?.focus();
+    };
+
+    let res: Response;
     try {
-      const res = await fetch("/api/admin/login", {
+      res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Authentication failed");
-      }
-
-      // A full page load: the footer link preloads /admin while signed out, and the router would
-      // reuse that remembered redirect back to this page.
-      window.location.assign(localPath(from));
-    } catch (err: any) {
-      setError(err.message || "Sign-in failed. Please try again.");
-    } finally {
-      setLoading(false);
+    } catch {
+      fail(NO_CONNECTION);
+      return;
     }
+
+    if (!res.ok) {
+      if (res.status === 401) setPassword("");
+      fail(failureMessage(res));
+      return;
+    }
+
+    // A full page load: the footer link preloads /admin while signed out, and the router would
+    // reuse that remembered redirect back to this page.
+    window.location.assign(localPath(from));
   };
 
   return (
@@ -64,12 +96,15 @@ function AdminLoginForm() {
         </p>
       </div>
 
-      {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      {/* Always present, so a message put into it is announced. */}
+      <div role="alert">
+        {error && (
+          <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -110,6 +145,7 @@ function AdminLoginForm() {
             </div>
             <input
               id="admin-password"
+              ref={passwordRef}
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -122,6 +158,7 @@ function AdminLoginForm() {
               onClick={() => setShowPassword(!showPassword)}
               className="absolute inset-y-0 right-0 pr-3 flex items-center text-[#64748B] hover:text-[#0F172A] cursor-pointer"
               title={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -133,7 +170,7 @@ function AdminLoginForm() {
           disabled={loading || !username || !password}
           className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0B2A4A] text-white hover:bg-[#081e36] text-sm font-semibold shadow-xs disabled:opacity-40 transition-colors cursor-pointer"
         >
-          <span>{loading ? "Authenticating…" : "Sign In to Console"}</span>
+          <span>{loading ? "Signing in…" : "Sign In to Console"}</span>
           <ArrowRight className="h-4 w-4" />
         </button>
       </form>
