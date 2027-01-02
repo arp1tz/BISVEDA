@@ -19,6 +19,7 @@ import {
   Tag,
   Info,
 } from "lucide-react";
+import { adminFetch } from "./console-session";
 
 interface DocItem {
   doc_id: string;
@@ -65,7 +66,7 @@ type VersionHistories = Record<string, { revisions: VersionRevision[]; amendment
 
 /** What each published PDF itself records about its editions and bound-in amendments, from the register. */
 async function fetchVersionHistories(): Promise<VersionHistories> {
-  const res = await fetch("/api/admin/documents");
+  const res = await adminFetch("/api/admin/documents");
   if (!res.ok) return {};
   const { documents } = await res.json();
   const histories: VersionHistories = {};
@@ -131,7 +132,7 @@ export function DocumentsTab() {
     async function loadDocs() {
       setLoadingDocs(true);
       try {
-        const res = await fetch("/api/admin/docs");
+        const res = await adminFetch("/api/admin/docs");
         if (res.ok) {
           const data = await res.json();
           setDocs(data.docs || []);
@@ -156,7 +157,7 @@ export function DocumentsTab() {
     async function loadDocDetails() {
       setLoadingChunks(true);
       try {
-        const res = await fetch(`/api/admin/docs?doc_id=${encodeURIComponent(selectedDocId!)}`);
+        const res = await adminFetch(`/api/admin/docs?doc_id=${encodeURIComponent(selectedDocId!)}`);
         if (res.ok) {
           const data = await res.json();
           setChunks(data.chunks || []);

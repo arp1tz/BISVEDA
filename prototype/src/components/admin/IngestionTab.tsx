@@ -16,6 +16,7 @@ import {
   Sparkles,
   FileCheck,
 } from "lucide-react";
+import { adminFetch, useConsoleUser } from "./console-session";
 
 interface IngestionRecord {
   id: string;
@@ -103,7 +104,7 @@ export function IngestionTab() {
   const fetchRecords = async () => {
     try {
       setLoadingRecords(true);
-      const res = await fetch("/api/admin/ingest");
+      const res = await adminFetch("/api/admin/ingest");
       if (res.ok) {
         const data = await res.json();
         setRecords(data.records || []);
@@ -115,25 +116,36 @@ export function IngestionTab() {
     }
   };
 
+  const user = useConsoleUser();
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [decision, setDecision] = useState<{ ok: boolean; text: string } | null>(null);
+  const decisionRef = useRef<HTMLParagraphElement>(null);
+
+  // The pressed button goes away with the decision: move focus to the result.
+  useEffect(() => {
+    if (decision) decisionRef.current?.focus();
+  }, [decision]);
 
   const decide = async (r: IngestionRecord, action: "publish" | "reject") => {
     const verb = action === "publish" ? "Publish" : "Reject";
     if (!window.confirm(`${verb} ${r.standard_id} (${r.file_name})?${action === "publish" ? " It becomes searchable in chat and replaces any earlier published edition." : ""}`)) return;
     setDecidingId(r.id);
-    setErrorMessage(null);
+    setDecision(null);
     try {
-      const res = await fetch(`/api/admin/ingest/${r.id}`, {
+      const res = await adminFetch(`/api/admin/ingest/${r.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `${verb} failed (HTTP ${res.status}).`);
-      setSuccessMessage(action === "publish" ? `${r.standard_id} is published and searchable.` : `${r.standard_id} was rejected.`);
+      setDecision({
+        ok: true,
+        text: action === "publish" ? `${r.standard_id} is published and searchable.` : `${r.standard_id} was rejected.`,
+      });
       fetchRecords();
     } catch (err: any) {
-      setErrorMessage(err.message || `${verb} failed.`);
+      setDecision({ ok: false, text: err.message || `${verb} failed.` });
     } finally {
       setDecidingId(null);
     }
@@ -198,7 +210,7 @@ export function IngestionTab() {
       body.append("version", version);
       body.append("doc_class", docClass);
 
-      const res = await fetch("/api/admin/ingest", { method: "POST", body });
+      const res = await adminFetch("/api/admin/ingest", { method: "POST", body });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -531,7 +543,25 @@ export function IngestionTab() {
           </div>
         </div>
 
-        {loadingRecords ? (
+        {user.role === "staff" && records.some((r) => r.status === "staged") && (
+          <p className="mb-3 text-xs text-[#B45309]">
+            Approve (Publish) and Reject are for officers and administrators. Ask one of them to review items awaiting approval.
+          </p>
+        )}
+        {decision && (
+          <p
+            ref={decisionRef}
+            tabIndex={-1}
+            role={decision.ok ? "status" : "alert"}
+            className={`mb-3 rounded-lg border px-3 py-2 text-xs ${
+              decision.ok ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-[#bd2f2f]"
+            }`}
+          >
+            {decision.text}
+          </p>
+        )}
+
+        {loadingRecords && records.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-500">
             Loading ingested documents history…
           </div>
@@ -571,15 +601,23 @@ export function IngestionTab() {
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600">{r.chunk_count}</td>
                     <td className="py-2.5 px-3">
-                      {r.status === "staged" ? (
-                        <div className="flex gap-1.5">
-                          <button
-                            onClick={() => decide(r, "publish")}
-                            disabled={decidingId === r.id}
-                            className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#0B2A4A] text-white hover:bg-[#0B2A4A]/90 disabled:opacity-50 cursor-pointer"
-                          >
-                            Publish
-                          </button>
+                      {r.status === "staged" && user.role === "staff" ? (
+                        <span className="block min-w-[130px] text-[11px] text-[#64748B]">Needs an officer or administrator</span>
+                      ) : r.status === "staged" ? (
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-[150px]">
+                          {user.role === "officer" && r.ingested_by === user.username ? (
+                            <span className="basis-full text-[11px] text-[#64748B]">
+                              You uploaded this, so someone else has to approve it.
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => decide(r, "publish")}
+                              disabled={decidingId === r.id}
+                              className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#0B2A4A] text-white hover:bg-[#0B2A4A]/90 disabled:opacity-50 cursor-pointer"
+                            >
+                              Publish
+                            </button>
+                          )}
                           <button
                             onClick={() => decide(r, "reject")}
                             disabled={decidingId === r.id}

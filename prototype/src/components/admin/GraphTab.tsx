@@ -16,6 +16,7 @@ import {
   X,
   Target,
 } from "lucide-react";
+import { adminFetch } from "./console-session";
 import type { GraphApiNode, GraphApiLink, GraphApiResponse } from "@/lib/knowledge/types";
 
 // Dynamically import react-force-graph-2d with ssr: false
@@ -130,7 +131,7 @@ export function GraphTab({
         params.set("types", activeTypes.join(","));
       }
 
-      const res = await fetch(`/api/admin/graph?${params.toString()}`);
+      const res = await adminFetch(`/api/admin/graph?${params.toString()}`);
       if (res.ok) {
         const data: GraphApiResponse = await res.json();
         setGraphData(data);
