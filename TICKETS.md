@@ -23,7 +23,7 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | done, checked in the app |
 | T20 | Correct misread text before publishing (before T04 and T05) | Backend | T19 | done, checked in the app |
 | T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19, T20 | done, checked in the app without AI keys |
-| T06 | Text positions for citations | Backend | T02 | in progress |
+| T06 | Text positions for citations | Backend | T02 | paused, started on `feat/p19-t06` |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |
 | T08 | Read PDF and Word attachments in chat | Backend | none | ready |
 | T09 | Saved feedback and translation of existing answers | Backend | T01 | ready |
