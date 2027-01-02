@@ -10,6 +10,8 @@
  * A staged version is NOT searchable until an officer publishes it (R2.7).
  * Transient failures are retried with backoff (30 s, 60 s, ...) up to max_attempts;
  * a corrupt file or a document with no readable text fails at once.
+ * A "reembed" job (corrected text, see reembed.ts) rebuilds only the corrected clauses' passages and
+ * leaves the version's status alone, also when it fails.
  * A job whose worker died (lease expired) is put back on the queue.
  * The worker writes a heartbeat so the admin page can say whether it is running.
  */
@@ -20,12 +22,14 @@ import os from "os";
 import path from "path";
 import { DEFAULT_DATABASE_URL, closePool, getPool, query, tx } from "../../src/lib/db/client";
 import { EMBED_MODEL_TAG, generateEmbedding } from "../../src/lib/embeddings";
+import { correctionsOf } from "../../src/lib/ingest/corrections";
 import { slugForId } from "../../src/lib/ingest/ids";
 import { buildGraphFragment, findClauseLinks } from "../../src/lib/ingest/links";
 import { compareMetadata, detectMetadata } from "../../src/lib/ingest/metadata";
 import { buildAmendmentStructure, buildStructure, STRUCT_PATH_SEP, type Structure } from "../../src/lib/ingest/structure";
 import { STORAGE_ROOT } from "../../src/lib/ingest/upload";
 import { parseOriginal, PermanentError } from "./parse-original";
+import { reembedCorrections } from "./reembed";
 
 const POLL_MS = 2000;
 const LEASE = "30 minutes";
@@ -109,12 +113,28 @@ async function claim(): Promise<ClaimedJob | null> {
   return res.rows[0] ?? null;
 }
 
+async function succeed(jobId: string, step: string) {
+  await query(
+    `UPDATE ingestion_jobs SET state = 'succeeded', step = $2, finished_at = now(), lease_until = NULL, error = NULL WHERE id = $1`,
+    [jobId, step],
+  );
+}
+
 async function processJob(job: ClaimedJob) {
   await log(job.id, "info", "claimed", `${job.type}, attempt ${job.attempts} of ${job.max_attempts} (worker ${WORKER_ID})`);
-  await query(`UPDATE document_versions SET status = 'processing' WHERE id = $1`, [job.version_id]);
+  // Corrected text keeps the version as it is; every other job reads the whole file.
+  const textOnly = job.type === "reembed";
+  if (!textOnly) await query(`UPDATE document_versions SET status = 'processing' WHERE id = $1`, [job.version_id]);
 
-  let step = "parsing";
+  let step = textOnly ? "embedding" : "parsing";
   try {
+    if (textOnly) {
+      await setStep(job.id, step);
+      await reembedCorrections(job.version_id, (message) => log(job.id, "info", "embed", message));
+      await succeed(job.id, "embedded");
+      return;
+    }
+
     // ── parsing ──────────────────────────────────────────────────────────
     await setStep(job.id, step);
     const [v] = await query<VersionRow>(
@@ -242,6 +262,15 @@ async function processJob(job: ClaimedJob) {
       { stats: structure.stats, mismatches },
     );
     for (const w of warnings) await log(job.id, "warn", "amendment", w);
+    const textCorrections = Object.values(correctionsOf(v.extracted_meta));
+    if (textCorrections.length) {
+      await log(
+        job.id,
+        "warn",
+        "structure",
+        `Reprocessing replaced the text corrections made by ${[...new Set(textCorrections.map((c) => c.by))].join(", ")} (${textCorrections.map((c) => c.number ?? "front matter").join(", ")}).`,
+      );
+    }
     const correction = v.extracted_meta?.affected_correction;
     if (correction) {
       await log(
@@ -361,6 +390,7 @@ async function processJob(job: ClaimedJob) {
         affected_clauses: v.kind === "amendment" ? affected : undefined,
         amendment,
         affected_correction: v.kind === "amendment" ? null : undefined,
+        text_corrections: null,
         link_counts: links.reduce<Record<string, number>>((acc, l) => ((acc[l.type] = (acc[l.type] ?? 0) + 1), acc), {}),
       };
       await client.query(
@@ -372,10 +402,7 @@ async function processJob(job: ClaimedJob) {
       );
     });
 
-    await query(
-      `UPDATE ingestion_jobs SET state = 'succeeded', step = 'staged', finished_at = now(), lease_until = NULL, error = NULL WHERE id = $1`,
-      [job.id],
-    );
+    await succeed(job.id, "staged");
     await log(job.id, "info", "staged", `${structure.nodes.length - 1} clause nodes, ${structure.chunks.length} chunks. Waiting for officer approval.`);
   } catch (err: any) {
     const message = String(err?.message ?? err).slice(0, 1000);
@@ -388,7 +415,7 @@ async function processJob(job: ClaimedJob) {
           WHERE id = $1`,
         [job.id, step, `${step}: ${message}`, String(delay)],
       );
-      await query(`UPDATE document_versions SET status = 'uploaded' WHERE id = $1`, [job.version_id]);
+      if (!textOnly) await query(`UPDATE document_versions SET status = 'uploaded' WHERE id = $1`, [job.version_id]);
       return;
     }
     await log(job.id, "error", step, message);
@@ -396,7 +423,7 @@ async function processJob(job: ClaimedJob) {
       `UPDATE ingestion_jobs SET state = 'failed', step = $2, error = $3, finished_at = now(), lease_until = NULL WHERE id = $1`,
       [job.id, step, `${step}: ${message}`],
     );
-    await query(`UPDATE document_versions SET status = 'failed' WHERE id = $1`, [job.version_id]);
+    if (!textOnly) await query(`UPDATE document_versions SET status = 'failed' WHERE id = $1`, [job.version_id]);
   }
 }
 

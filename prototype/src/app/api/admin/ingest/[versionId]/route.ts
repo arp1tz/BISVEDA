@@ -11,6 +11,9 @@
  *        amendment: needs a published base edition; the clauses it changes are marked as amended.
  * POST { action: "reject", reason?: string }     a staged version is never searchable.
  * POST { action: "reprocess" }                    a failed, staged or rejected version is queued again.
+ *        A staged version whose corrected text (see ./text) could not be embedded only has that step
+ *        retried, and the corrections stay.
+ * Publishing is refused while corrected text is not yet searchable.
  * PATCH { title?, edition_label?, edition_year?, product_terms?, affected_clauses? }   corrects the details of a version.
  *        affected_clauses (officer or admin, an amendment that is processed and not yet published) replaces the
  *        list of clauses it changes; the reply says which labels the base edition has. Reprocessing replaces it.
@@ -28,6 +31,7 @@ import { invalidateStoreCache } from "@/lib/kb/store";
 import { requireRole } from "@/lib/auth/require-role";
 import { ROLES } from "@/lib/auth/session";
 import { compareMetadata } from "@/lib/ingest/metadata";
+import { openFindings, pendingClauseIds } from "@/lib/ingest/corrections";
 
 export const runtime = "nodejs";
 
@@ -87,6 +91,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ vers
         [jobs[0].id],
       )
     : [];
+
+  // After text was corrected, a difference that the text no longer shows is not listed (metadata.detected keeps it).
+  if (version.extracted_meta?.text_corrections) {
+    const texts = await query<{ text: string; page_start: number; page_end: number }>(
+      `SELECT text, page_start, page_end FROM clauses WHERE version_id = $1`,
+      [versionId],
+    );
+    version.extracted_meta.mismatches = openFindings(version.extracted_meta, texts).mismatches;
+  }
 
   return NextResponse.json({
     version,
@@ -206,16 +219,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
         }
         const active = await client.query(`SELECT 1 FROM ingestion_jobs WHERE version_id = $1 AND state IN ('queued', 'running')`, [versionId]);
         if (active.rowCount) throw new DecisionError("This version is already queued or being processed.", 409);
+        // Corrections still waiting with no job running means embedding them failed: retry only that.
+        const retry = v.status === "staged" && pendingClauseIds(meta).length > 0;
+        const status = retry ? "staged" : "uploaded";
         const job = await client.query<{ id: string }>(
-          `INSERT INTO ingestion_jobs (version_id, type, state) VALUES ($1, 'reprocess', 'queued') RETURNING id`,
-          [versionId],
+          `INSERT INTO ingestion_jobs (version_id, type, state) VALUES ($1, $2, 'queued') RETURNING id`,
+          [versionId, retry ? "reembed" : "reprocess"],
         );
-        await client.query(`UPDATE document_versions SET status = 'uploaded' WHERE id = $1`, [versionId]);
+        await client.query(`UPDATE document_versions SET status = $2 WHERE id = $1`, [versionId, status]);
         await client.query(
           `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.reprocess', 'document_version', $1, $2, $3, $4)`,
-          [versionId, JSON.stringify({ status: v.status }), JSON.stringify({ status: "uploaded", job_id: job.rows[0].id }), user.id],
+          [versionId, JSON.stringify({ status: v.status }), JSON.stringify({ status, job_id: job.rows[0].id }), user.id],
         );
-        return { status: "uploaded", job_id: job.rows[0].id, superseded: [] as string[], publishedChange: false };
+        return { status, job_id: job.rows[0].id, superseded: [] as string[], publishedChange: false };
       }
 
       if (v.status !== "staged") {
@@ -233,6 +249,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ver
           [versionId, JSON.stringify({ status: "staged" }), JSON.stringify({ status: "rejected", reason }), user.id],
         );
         return { status: "rejected", superseded: [] as string[], publishedChange: false };
+      }
+
+      // Checked under the version's row lock, which a correction also takes.
+      if (pendingClauseIds(meta).length) {
+        const job = await client.query<{ state: string }>(
+          `SELECT state FROM ingestion_jobs WHERE version_id = $1 AND type = 'reembed' ORDER BY created_at DESC LIMIT 1`,
+          [versionId],
+        );
+        throw new DecisionError(
+          job.rows[0]?.state === "failed"
+            ? "Corrected text could not be made searchable. Reprocess this version to retry, then publish."
+            : "Corrected text is still being made searchable. Publish when the ingestion worker has finished.",
+          409,
+        );
       }
 
       const chunkCount = await client.query<{ n: string }>(`SELECT count(*) AS n FROM chunks WHERE version_id = $1`, [versionId]);

@@ -222,6 +222,22 @@ function splitLines(lines: Line[]): Line[][] {
   return parts;
 }
 
+/**
+ * The passages of one searchable node, from its own lines (the first `headLines` are its heading).
+ * A corrected clause is chunked again with this, so it is split as the worker would split it.
+ */
+export function chunkNode(lines: Line[], headLines: number, hasChildren: boolean): Array<Omit<StructChunk, "nodeKey">> {
+  const join = (ls: Line[]) => ls.map((l) => l.text).join("\n").trim();
+  if (hasChildren && join(lines.slice(headLines)).length < 15) return []; // heading-only parent ("3 TERMINOLOGY")
+  if (join(lines).length < MIN_CHUNK_CHARS) return [];
+  return splitLines(lines).flatMap((part) => {
+    const text = join(part);
+    if (text.length < MIN_CHUNK_CHARS) return [];
+    const pages = part.map((l) => l.page);
+    return [{ text, pageStart: Math.min(...pages), pageEnd: Math.max(...pages) }];
+  });
+}
+
 function finish(nodes: MutableNode[], docTitle: string, extraRejected: number): Structure {
   const byKey = new Map(nodes.map((n) => [n.key, n]));
   const hasChildren = new Set(nodes.map((n) => n.parentKey).filter((k): k is string => Boolean(k)));
@@ -250,15 +266,7 @@ function finish(nodes: MutableNode[], docTitle: string, extraRejected: number): 
   const chunks: StructChunk[] = [];
   for (const n of nodes) {
     if (!n.searchable || n.kind === "root") continue;
-    const body = n.lines.slice(n.headLines).map((l) => l.text).join("\n").trim();
-    if (hasChildren.has(n.key) && body.length < 15) continue; // heading-only parent ("3 TERMINOLOGY")
-    if (n.text.length < MIN_CHUNK_CHARS) continue;
-    for (const part of splitLines(n.lines)) {
-      const text = part.map((l) => l.text).join("\n").trim();
-      if (text.length < MIN_CHUNK_CHARS) continue;
-      const pages = part.map((l) => l.page);
-      chunks.push({ nodeKey: n.key, text, pageStart: Math.min(...pages), pageEnd: Math.max(...pages) });
-    }
+    for (const part of chunkNode(n.lines, n.headLines, hasChildren.has(n.key))) chunks.push({ nodeKey: n.key, ...part });
   }
 
   const count = (k: NodeKind) => nodes.filter((n) => n.kind === k).length;

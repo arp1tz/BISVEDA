@@ -349,6 +349,7 @@ Tickets, order and status are in `TICKETS.md`.
 - [x] P19.2 (T02) Document register and source PDFs from the database (in review)
 - [x] P19.3 (T03) Sign-in, roles and activity screens (built, in review)
 - [x] P19.19 (T19) Read scanned text and amendment slips correctly (built, in review)
+- [x] P19.20 (T20) Correct misread text before publishing (built, in review)
 
 ## README maintenance rule
 Whenever a `○` component in `README.md` becomes real, flip it to `●` in the same commit as the feature. The README states prototype scope plainly but positively: say what runs, label the rest "next build phase", and don't narrate individual test results or limitations beyond that.
