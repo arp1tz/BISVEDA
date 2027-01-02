@@ -410,7 +410,7 @@ export function ReviewPanel({
                       <Warning key={i}>{n.text}</Warning>
                     ))}
                     {/* A new frame per page: the browser's PDF viewer ignores a changed #page on the same one. */}
-                    <iframe key={page} src={`${pdf}#page=${page}`} title={`PDF of ${name}, page ${page}`} className="w-full h-[70vh] rounded-lg border border-[#E5E7EB]" />
+                    <iframe key={page} src={`${pdf}#page=${page}&view=FitH`} title={`PDF of ${name}, page ${page}`} className="w-full h-[70vh] rounded-lg border border-[#E5E7EB]" />
                   </div>
                 </div>
               </div>

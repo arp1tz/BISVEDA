@@ -44,7 +44,7 @@ function Version({ v, onReview }: { v: RegisterVersion; onReview: (id: string) =
         <p className="break-words">
           {v.status === "published" ? "Clauses marked as amended: " : "Clauses the slip changes: "}
           <span className="font-mono font-semibold">
-            {(v.status === "published" ? v.clauses_changed?.map((c) => c.number) : v.clauses_named)?.join(", ") || "none"}
+            {[...new Set(v.status === "published" ? v.clauses_changed?.map((c) => c.number) : v.clauses_named)].join(", ") || "none"}
           </span>
           {!!v.clauses_not_found?.length && <span className="text-[#B45309] font-semibold">. Not found in the edition: {v.clauses_not_found.join(", ")}</span>}
         </p>
