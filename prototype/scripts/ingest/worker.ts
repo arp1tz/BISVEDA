@@ -144,6 +144,8 @@ async function processJob(job: ClaimedJob) {
         empty_pages: parsed.emptyPages,
         low_quality_pages: parsed.lowQualityPages,
         poor_text_pages: parsed.poorTextPages,
+        unread_lines: parsed.unreadLines,
+        suspect_numbers: parsed.suspectNumbers,
         stripped_pages: parsed.strippedPages,
       },
     );
@@ -157,6 +159,13 @@ async function processJob(job: ClaimedJob) {
           : `Page ${p.page}: the text layer reads badly (score ${p.layer_score}) and the page image did not read better (score ${p.ocr_score ?? "none"}); the layer was kept.`,
         p,
       );
+    }
+
+    for (const u of parsed.unreadLines) {
+      await log(job.id, "warn", "parse", `Page ${u.page}: ${u.lines} ${u.lines === 1 ? "line" : "lines"} could not be read from the page image and ${u.lines === 1 ? "is" : "are"} missing from the text. Check the PDF.`, u);
+    }
+    for (const s of parsed.suspectNumbers) {
+      await log(job.id, "warn", "parse", `Page ${s.page}: these figures may be misread: ${s.values.join(", ")}. Check the PDF.`, s);
     }
 
     // ── structuring ──────────────────────────────────────────────────────
@@ -341,6 +350,8 @@ async function processJob(job: ClaimedJob) {
           empty_pages: parsed.emptyPages,
           low_quality_pages: parsed.lowQualityPages,
           poor_text_pages: parsed.poorTextPages,
+          unread_lines: parsed.unreadLines,
+          suspect_numbers: parsed.suspectNumbers,
           stripped_pages: parsed.strippedPages,
         },
         structure: structure.stats,

@@ -159,19 +159,28 @@ def text_score(text):
 
 
 def read_image(engine, page, dpi, thicken, enhanced):
-    """OCR of one rendered page. Returns (text, confidence, layout, two_column) or None when nothing was read."""
+    """OCR of one rendered page. Returns (text, confidence, layout, unread_lines) or None when nothing was read."""
+    min_confidence = 0.5
+    if enhanced:
+        # The reader's per-line "upside down" check turns some upright lines over, reads gibberish and drops
+        # them (a whole line of IS 1417 Amendment No. 2, clause 6.2). Scanned pages here are upright.
+        engine.use_angle_cls = False
     if thicken:
         # Thickens thin scanned strokes, which the recogniser otherwise misreads (e.g. "6.6" as "6.s").
         import cv2
         import numpy as np
         pix = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY)
         grey = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width)
-        res, _ = engine(cv2.cvtColor(cv2.erode(grey, np.ones((thicken, thicken), np.uint8)), cv2.COLOR_GRAY2BGR))
+        res, _ = engine(cv2.cvtColor(cv2.erode(grey, np.ones((thicken, thicken), np.uint8)), cv2.COLOR_GRAY2BGR), text_score=0.0)
     else:
         pix = page.get_pixmap(dpi=dpi)
-        res, _ = engine(pix.tobytes("png"))
+        res, _ = engine(pix.tobytes("png"), text_score=0.0)
+    found = res or []
+    res = [line for line in found if float(line[2]) >= min_confidence]
     if not res:
         return None
+    # Lines that were seen but not read well enough to keep. Short ones are mostly list letters and specks.
+    unread = sum(1 for line in found if float(line[2]) < min_confidence and len(line[1].strip()) >= 6)
     text = "\n".join(line[1] for line in res)
     layout = None
     if enhanced:
@@ -188,7 +197,7 @@ def read_image(engine, page, dpi, thicken, enhanced):
                 text = ordered
                 layout = "two_column_reordered"
     confidences = [float(line[2]) for line in res if len(line) > 2]
-    return text, (sum(confidences) / len(confidences) if confidences else 0.85), layout
+    return text, (sum(confidences) / len(confidences) if confidences else 0.85), layout, unread
 
 
 # ─── Formatting & Table Helpers ──────────────────────────────────────────────
@@ -501,6 +510,7 @@ def extract_pdf_data(pdf_path_or_bytes, enhanced=False):
 
         # 3b. A text layer that is there but reads badly: also read the image, and keep the better of the two.
         layer_score = ocr_score = None
+        unread_lines = 0
         layer_words = layer_odd = 0
         if enhanced:
             layer_score, layer_words, layer_odd = text_score(native_text)
@@ -545,6 +555,7 @@ def extract_pdf_data(pdf_path_or_bytes, enhanced=False):
                         final_page_text = best[0]
                         page_ocr_quality = best[1]
                         page_layout = best[2] or page_layout
+                        unread_lines = best[3]
                         page_is_ocr = True
                         ocr_pages_count += 1
                         ocr_quality_sum += page_ocr_quality
@@ -576,6 +587,7 @@ def extract_pdf_data(pdf_path_or_bytes, enhanced=False):
                 "layerScore": None if layer_score is None else round(layer_score, 3),
                 "ocrScore": None if ocr_score is None else round(ocr_score, 3),
                 "poorLayer": poor_layer,
+                "unreadLines": unread_lines,
                 "poorText": (text_score(final_page_text)[0] or 0) > POOR_TEXT_SCORE,
             }
         pages.append(page_record)
