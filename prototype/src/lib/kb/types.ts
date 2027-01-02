@@ -118,3 +118,35 @@ export interface AhcRecord {
   source_url: string;
   retrieved_at: string;
 }
+
+/** One uploaded edition or amendment that is published or was published (superseded). */
+export interface KbVersion {
+  id: string;
+  standard_id: string;
+  kind: "edition" | "amendment";
+  status: "published" | "superseded";
+  year?: number;
+  label?: string;
+  amendment_no?: number;
+  /** For an amendment: the edition it changes. */
+  base_id?: string;
+  /** Id its PDF is served under (/api/docs/{link_id}); the published editions' equals their chunks' doc_id. */
+  link_id: string;
+  /** For an amendment: what each change in it touches, in the order of its clause rows. */
+  items?: Array<{ action: string | null; changed: string[]; added: string[]; parts: string[]; heading: string }>;
+  /** For an amendment: the officer-checked list of clauses it changes. */
+  affected?: string[];
+}
+
+/** One node of a version's clause tree, with its whole text. */
+export interface KbClause {
+  id: string;
+  version_id: string;
+  parent_id: string | null;
+  kind: string;
+  number: string | null;
+  title: string;
+  page: number;
+  ord: number;
+  text: string;
+}

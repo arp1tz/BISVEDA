@@ -14,6 +14,8 @@ import { normalizeQuery } from "./normalize";
 import { resolveContext, ConversationContext, ConversationTurn } from "./context";
 import { understandTurn, ConversationTurnSummary } from "./understand";
 import { retrieveMultiStore } from "./retrieve";
+import { answerByReference } from "./lookup";
+import { documentNotes } from "./notes";
 import { fuseRetrievalResults } from "./fuse";
 import { checkRelevanceFloor } from "./floor";
 import { adjudicateCandidates } from "./adjudicate";
@@ -333,6 +335,19 @@ async function withHallmarkEditionNote(res: BisvedaResponse): Promise<BisvedaRes
   return { ...res, text: `${dropUncitedHallmarkClaims(res.text)}\n\n${await tStatic("hallmark_edition_note", res.language)}` };
 }
 
+/** Says which amendments changed the quoted text and which edition it is. */
+async function withDocumentNotes(res: BisvedaResponse): Promise<BisvedaResponse> {
+  if (res.kind !== "answer" || !res.text || !res.sources?.length) return res;
+  const { amendments, editions } = await documentNotes(res.text, res.sources, res.language);
+  const notes = [...amendments, ...(editions ? [editions] : [])];
+  if (!notes.length) return res;
+  return {
+    ...res,
+    text: `${res.text}\n\n${notes.join("\n")}`,
+    speech_text: res.speech_text && amendments.length ? `${res.speech_text}\n${amendments.join("\n")}` : res.speech_text,
+  };
+}
+
 /** A list is easy to skim and tiring to hear: read its first three items and say the rest is on screen. */
 async function withSpeechText(res: BisvedaResponse): Promise<BisvedaResponse> {
   const lines = res.text.split("\n");
@@ -352,7 +367,7 @@ async function withSpeechText(res: BisvedaResponse): Promise<BisvedaResponse> {
  */
 export async function runPipeline(options: PipelineOptions): Promise<BisvedaResponse> {
   await loadStore(); // snapshot of the published knowledge base (refreshes when index_state changes)
-  let res = await withHallmarkEditionNote(tidyResponseDashes(await runPipelineInner(options)));
+  let res = await withDocumentNotes(await withHallmarkEditionNote(tidyResponseDashes(await runPipelineInner(options))));
   if (options.voice && res.text && !res.speech_text) res = await withSpeechText(res);
   if (isEnglish(res.language)) return res;
   try {
@@ -637,6 +652,36 @@ async function runPipelineInner(options: PipelineOptions): Promise<BisvedaRespon
       cards: buildCards(),
       follow_ups: ["Which standard applies to motorcycle helmets?", "What are the gold hallmarking grades?", "Where is the nearest BIS testing lab?"],
     };
+  }
+
+  // ── A named clause, table, figure, annex or edition year: looked up, not ranked ──
+  if (!["find_labs", "find_ahc", "form_i"].includes(understood.intent)) {
+    let tStep = Date.now();
+    const referred = await answerByReference({
+      conversationId,
+      english: q,
+      original: effectiveQuery,
+      resolved: understood.standards,
+      history: options.history ?? [],
+      topicShift: context.topicShiftDetected,
+      language: understood.language,
+      historyText,
+      userProvidedText,
+      spoken: options.voice,
+      onSearch: () => emit("search", "active"),
+      onWrite: () => {
+        emit("search", "done", Date.now() - tStep);
+        tStep = Date.now();
+        emit("write", "active");
+      },
+    });
+    if (referred) {
+      if ("unknownStandard" in referred) {
+        return { ...(await refusalNotInSources(conversationId, understood.language, `"${referred.unknownStandard}" is not one of the standards we hold.`, q)), cards: buildCards() };
+      }
+      if (referred.kind === "answer") emit("write", "done", Date.now() - tStep);
+      return { ...referred, cards: buildCards() };
+    }
   }
 
   // ── Canonical Verified FAQ Match (Speedgate Layer) ───────────────────────

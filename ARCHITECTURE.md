@@ -312,6 +312,11 @@ The upload screen and staging view show these next to the uploader's values; a m
 
 ## 7. Query-time retrieval
 
+**As built so far (P19.5)** — differs from the target below:
+- A question naming a clause, table, figure, annex or edition year is answered before ranking, with no scores (`lib/kb/clauses.ts` over the clause trees the store holds, `pipeline/lookup.ts`). The evidence is that text and its parts, up to 6,000 characters; a label that is not stored is said to be not found, and ranking is not used as a stand-in. Superseded editions are read only when their year is asked for.
+- Ranked passages are still one 500-character source per chunk. Both paths then append (`package.ts` `withRelated`): up to 3 linked clauses, tables or annexes (`links.ts`, run on the passage at query time, since imported editions have no stored edges), and the items of published amendments that change anything shown. An item whose words already stand in a passage is not repeated.
+- Amendment and edition lines under an answer are fixed text built from the register (`pipeline/notes.ts`). The trust gate also accepts figures that appear whole in a cited source's title.
+
 ```
 understand.ts [keep]  → English working query, intent, language, history-resolved standards
 refs.ts       [new]   → explicit references: {document_id?, clause_number?, table?, annex?}
