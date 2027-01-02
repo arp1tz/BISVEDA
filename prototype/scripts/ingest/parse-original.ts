@@ -29,6 +29,12 @@ export interface ParsedDocument {
   pages: RawPage[];
   emptyPages: number[];
   lowQualityPages: number[];
+  /** Pages whose text layer reads badly: which reading was kept, and both scores (lower is better). */
+  poorTextPages: { page: number; used: "layer" | "ocr"; layer_score: number; ocr_score: number | null }[];
+  /** Pages read from the image where the reader saw lines it could not read. */
+  unreadLines: { page: number; lines: number }[];
+  /** Figures read from a page image that hold a letter easily mistaken for a digit ("S00" for "500"). */
+  suspectNumbers: { page: number; values: string[] }[];
   ocrPages: number[];
   ocrReasons: Record<string, number[]>;
   twoColumnPages: number[];
@@ -48,6 +54,18 @@ function garbageRatio(text: string): number {
     bad++;
   }
   return bad / text.length;
+}
+
+/** Never repaired, only reported: what the page prints has to be checked by a person. */
+function findSuspectNumbers(text: string): string[] {
+  const tokens = text.match(/[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*/g) ?? [];
+  return [
+    ...new Set(
+      tokens.filter(
+        (t) => /^[\dSOIlBZA]+(\.[\dSOIlBZA]+)*$/.test(t) && /[SOIlBZA]/.test(t) && ((t.match(/\d/g) ?? []).length >= 2) && !/^\d+[A-Z]$/.test(t),
+      ),
+    ),
+  ];
 }
 
 export function parseOriginal(pdfPath: string, tag: string): ParsedDocument {
@@ -97,6 +115,9 @@ export function parseOriginal(pdfPath: string, tag: string): ParsedDocument {
   const emptyPages: number[] = [];
   const lowQualityPages: number[] = [];
   const strippedPages: number[] = [];
+  const poorTextPages: ParsedDocument["poorTextPages"] = [];
+  const unreadLines: ParsedDocument["unreadLines"] = [];
+  const suspectNumbers: ParsedDocument["suspectNumbers"] = [];
   const ocrReasons: Record<string, number[]> = {};
   const twoColumnPages: number[] = [];
   const reorderedPages: number[] = [];
@@ -107,8 +128,20 @@ export function parseOriginal(pdfPath: string, tag: string): ParsedDocument {
     if (t.length < 15) emptyPages.push(n);
     else withText++;
     if (BOILERPLATE_PATTERNS.some((re) => re.test(t)) || t.length < 15) strippedPages.push(n);
-    if (t.length >= 15 && garbageRatio(t) > 0.2) lowQualityPages.push(n);
+    // poorText: the reading that was kept still scores badly.
+    if (t.length >= 15 && (garbageRatio(t) > 0.2 || raw.quality?.poorText)) lowQualityPages.push(n);
     const reason = raw.quality?.ocrReason;
+    if (raw.quality?.poorLayer) {
+      poorTextPages.push({
+        page: n,
+        used: reason === "poor_text_layer" ? "ocr" : "layer",
+        layer_score: raw.quality.layerScore,
+        ocr_score: raw.quality.ocrScore,
+      });
+    }
+    if (raw.quality?.unreadLines) unreadLines.push({ page: n, lines: raw.quality.unreadLines });
+    const suspect = raw.isOcr ? findSuspectNumbers(t) : [];
+    if (suspect.length) suspectNumbers.push({ page: n, values: suspect });
     if (reason) (ocrReasons[reason] ??= []).push(n);
     if (raw.layout === "two_column" || raw.layout === "two_column_reordered") twoColumnPages.push(n);
     if (raw.layout === "two_column_reordered") reorderedPages.push(n);
@@ -119,6 +152,9 @@ export function parseOriginal(pdfPath: string, tag: string): ParsedDocument {
     pages,
     emptyPages,
     lowQualityPages,
+    poorTextPages,
+    unreadLines,
+    suspectNumbers,
     ocrPages: pages.filter((p) => p.isOcr).map((p) => p.pageNumber),
     ocrReasons,
     twoColumnPages,

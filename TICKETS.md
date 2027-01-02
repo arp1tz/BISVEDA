@@ -20,7 +20,7 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | T02 | Document register and source PDFs from the database | Backend | T01 | done, checked in the app |
 | T03 | Sign-in, roles and activity screens | Frontend | T01 | done, checked in the app |
 | T04 | Upload, review and edition history screens | Frontend | T02, T03, T19 | ready |
-| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | in progress |
+| T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | built, in review |
 | T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19 | ready |
 | T06 | Text positions for citations | Backend | T02 | ready |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |

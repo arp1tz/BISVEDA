@@ -24,7 +24,10 @@ One conversational BIS assistant whose answers are cited only from the employee-
 - [x] P11: Landing attach/voice UX + working TTS + multilingual layer -> Status: Complete (+ attach menu with preview, Groq Whisper mic, hands-free voice chat, chunked read-aloud, language/script detection with English working query, localized replies, `eval:multi` 23/24)
 
 ## 🧠 Current Context & Active State
-- **Latest State (2027-01-02, P19.3 sign-in, roles and activity screens, branch `feat/p19-t03`, built, in review)**: `/admin` shows name, role and Sign Out, an Activity tab, and role limits on Publish/Reject; staff API calls go through `adminFetch` (`components/admin/console-session.tsx`), where a 401 returns to sign-in.
+- **Latest State (2027-01-02, P19.19 scanned text and amendment slips, branch `feat/p19-t19`, built, in review)**: a text layer scoring over 0.15 (unseen letter trigrams) is also read from the page image and the better kept; slip items in `( )` or `[ ]` give changed and new clauses (`lib/ingest/amendment.ts`); `PATCH` can correct the list before publishing.
+  - The eight real slips gave the printed clauses through upload and worker; typecheck and build pass. The nine published documents were not reprocessed.
+  - Review fix: the OCR upside-down check dropped whole lines (clause 6.2 a) of IS 1417 Amd 2); now off for uploads, and unread lines and doubtful figures are warned about. IS 4151 Amd 1 still reads "S00, S20" for 500, 520: correcting text is T20.
+- **Earlier State (2027-01-02, P19.3 sign-in, roles and activity screens, branch `feat/p19-t03`, built, in review)**: `/admin` shows name, role and Sign Out, an Activity tab, and role limits on Publish/Reject; staff API calls go through `adminFetch` (`components/admin/console-session.tsx`), where a 401 returns to sign-in.
   - Checked in the browser as staff and officer at 1280, 1024 and 390 wide; typecheck and build pass.
   - An expired cookie on a fresh page load is redirected by middleware without the "session has ended" message.
 - **Earlier State (2027-01-02, P19.2 document register and source PDFs, branch `feat/p19-t02`, in review)**: `/api/docs/{id}` serves published PDFs from storage (also `is-x~amdN`, superseded editions by version uuid, byte ranges); `GET /api/admin/documents`, `PATCH /api/admin/ingest/{versionId}`; printed history moved to `0003`.

@@ -261,6 +261,10 @@ uploaded ─► processing ─► staged ─► published ─► superseded
 | **link** | clauses → `edges` | §6.5 | Never fails; unresolved references logged |
 | **stage** | → `status='staged'` | sanity checks: every chunk has a vector of dim 1024; every clause has a page; counts logged | Check failure → failed |
 
+**As built (P19.19): poor text layers.** `parse_pdf.py --enhanced` scores each page's text layer: the share of Latin words that hold a letter trigram never seen in clean English (`scripts/text_trigrams.txt`, from the born-digital pages of the project PDFs) or stray symbols. Devanagari, numbers and formulas are not counted; pages under 20 words are not judged. Above 0.15 the page image is read too (300 dpi with thickened strokes; also 200 dpi plain if that reading still scores badly or misses much of the page) and the better reading replaces the layer only if it scores strictly lower and does not lose much of the page. `extracted_meta.parse.poor_text_pages` records page, reading used and both scores; a page whose kept text still scores above 0.15 is in `low_quality_pages`. The reader's per-line upside-down check is off here: it turned upright lines over and dropped them. `parse.unread_lines` counts lines seen but not read, and `parse.suspect_numbers` lists figures holding a letter easily taken for a digit ("S00"); both are also warnings in the job log. Neither finds every misread figure, so text read by OCR still has to be compared with the PDF.
+
+**As built (P19.19): amendment slips** (`src/lib/ingest/amendment.ts`). Items are headed `( … )` or `[ … ]` followed by the instruction. Changed targets come from the heading only; the number of a newly inserted clause is read from the start of the inserted text. `extracted_meta.affected_clauses` lists changed labels only (what publishing marks). `extracted_meta.amendment` holds `items`, `new_clauses`, `unclear` (page and heading) and `warnings`, which are also logged on the job.
+
 ### 6.1 Clause tree induction (deterministic)
 1. Join the page lines in reading order. **[change]** Use PyMuPDF `blocks` sorted by column when the page is detected as two-column (x-gap clustering), which fixes the IS 1417 p.10 interleaving.
 2. **Heading candidates** (from the existing regexes in `scripts/kb/chunk.ts`):
@@ -368,6 +372,7 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 | `GET /api/admin/documents` · `GET /api/admin/documents/{id}` | S | every edition and amendment with status, dates, who uploaded and approved, clauses named, changed and not found, and printed history. `{id}` is the document id or link id |
 | `GET /api/admin/versions/{id}` · `/clauses` · `/chunks?clause=` | S | inspector (clause tree, chunks, edges, extracted metadata, warnings) |
 | `PATCH /api/admin/ingest/{versionId}` `{title?, edition_label?, edition_year?, product_terms?}` | S (not yet published), O (published, superseded) | **as built (P19.2)**: audited; a published change bumps `index_state`. No `reembed` job |
+| `PATCH /api/admin/ingest/{versionId}` `{affected_clauses}` | O | **as built (P19.19)**: replaces the changed-clause list of a processed amendment that is not published (published → 409). Returns `in_base` and `not_in_base`; audited. A reprocess replaces it and the job log says so |
 | `GET /api/admin/ingest/{versionId}/file` | S | PDF of any version, not cached |
 | `POST /api/admin/versions/{id}/preview-search` | O | run a query against this staged version only (dry run before approval) |
 | `POST /api/admin/versions/{id}/approve` · `/reject` | O | publish transaction / reject with reason |

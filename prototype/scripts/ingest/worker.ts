@@ -143,9 +143,30 @@ async function processJob(job: ClaimedJob) {
         reordered_pages: parsed.reorderedPages,
         empty_pages: parsed.emptyPages,
         low_quality_pages: parsed.lowQualityPages,
+        poor_text_pages: parsed.poorTextPages,
+        unread_lines: parsed.unreadLines,
+        suspect_numbers: parsed.suspectNumbers,
         stripped_pages: parsed.strippedPages,
       },
     );
+    for (const p of parsed.poorTextPages) {
+      await log(
+        job.id,
+        p.used === "ocr" ? "info" : "warn",
+        "parse",
+        p.used === "ocr"
+          ? `Page ${p.page}: the text layer reads badly (score ${p.layer_score}); read from the page image instead (score ${p.ocr_score}).`
+          : `Page ${p.page}: the text layer reads badly (score ${p.layer_score}) and the page image did not read better (score ${p.ocr_score ?? "none"}); the layer was kept.`,
+        p,
+      );
+    }
+
+    for (const u of parsed.unreadLines) {
+      await log(job.id, "warn", "parse", `Page ${u.page}: ${u.lines} ${u.lines === 1 ? "line" : "lines"} could not be read from the page image and ${u.lines === 1 ? "is" : "are"} missing from the text. Check the PDF.`, u);
+    }
+    for (const s of parsed.suspectNumbers) {
+      await log(job.id, "warn", "parse", `Page ${s.page}: these figures may be misread: ${s.values.join(", ")}. Check the PDF.`, s);
+    }
 
     // ── structuring ──────────────────────────────────────────────────────
     step = "structuring";
@@ -156,10 +177,31 @@ async function processJob(job: ClaimedJob) {
 
     let structure: Structure;
     let affected: string[] = [];
+    let amendment: Record<string, unknown> | undefined;
+    const warnings: string[] = [];
     if (v.kind === "amendment") {
       const amd = buildAmendmentStructure(contentPages, `${v.document_id} Amendment No. ${v.amendment_no}`, v.amendment_no ?? 0);
       structure = amd;
       affected = amd.affected;
+      const unclear = amd.items.filter((i) => i.unclear).map((i) => ({ page: i.page, text: i.heading }));
+      if (!affected.length) {
+        warnings.push(
+          amd.added.length
+            ? "This slip names no existing clause that it changes; it only adds new text. Check it against the PDF."
+            : "No changed clause was found in this slip. Check it against the PDF before publishing.",
+        );
+      }
+      if (unclear.length) {
+        warnings.push(
+          `Could not read with certainty: ${unclear.map((u) => `page ${u.page} "${u.text}"`).join("; ")}. Check the PDF and correct the list of changed clauses.`,
+        );
+      }
+      amendment = {
+        new_clauses: amd.added,
+        items: amd.items.map(({ page, action, heading, changed, added, parts, unclear: u }) => ({ page, action, heading, changed, added, parts, unclear: u })),
+        unclear,
+        warnings,
+      };
     } else {
       structure = buildStructure(contentPages, versionTitle);
     }
@@ -193,9 +235,22 @@ async function processJob(job: ClaimedJob) {
       "info",
       "structure",
       `${structure.stats.clauses} clauses (${structure.stats.untitledClauses} untitled), ${structure.stats.annexes} annexes, ${structure.stats.tables} tables, ${structure.stats.figures} figures, ${structure.chunks.length} chunks, ${links.length} links` +
-        (v.kind === "amendment" ? `; changes ${affected.length ? affected.join(", ") : "no clause it could identify"}` : ""),
+        (v.kind === "amendment"
+          ? `; changes ${affected.length ? affected.join(", ") : "no clause it could identify"}` +
+            ((amendment!.new_clauses as string[]).length ? `; new ${(amendment!.new_clauses as string[]).join(", ")}` : "")
+          : ""),
       { stats: structure.stats, mismatches },
     );
+    for (const w of warnings) await log(job.id, "warn", "amendment", w);
+    const correction = v.extracted_meta?.affected_correction;
+    if (correction) {
+      await log(
+        job.id,
+        "warn",
+        "amendment",
+        `Reprocessing replaced the list of changed clauses corrected by ${correction.by} (${correction.clauses.join(", ") || "none"}).`,
+      );
+    }
     if (mismatches.length) {
       await log(job.id, "warn", "metadata", mismatches.map((m) => `${m.field}: uploaded "${m.uploaded}", PDF says "${m.detected}"`).join("; "));
     }
@@ -294,6 +349,9 @@ async function processJob(job: ClaimedJob) {
           reordered_pages: parsed.reorderedPages,
           empty_pages: parsed.emptyPages,
           low_quality_pages: parsed.lowQualityPages,
+          poor_text_pages: parsed.poorTextPages,
+          unread_lines: parsed.unreadLines,
+          suspect_numbers: parsed.suspectNumbers,
           stripped_pages: parsed.strippedPages,
         },
         structure: structure.stats,
@@ -301,6 +359,8 @@ async function processJob(job: ClaimedJob) {
         mismatches,
         graph: fragment,
         affected_clauses: v.kind === "amendment" ? affected : undefined,
+        amendment,
+        affected_correction: v.kind === "amendment" ? null : undefined,
         link_counts: links.reduce<Record<string, number>>((acc, l) => ((acc[l.type] = (acc[l.type] ?? 0) + 1), acc), {}),
       };
       await client.query(
