@@ -19,9 +19,9 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | T01 | Staff accounts, roles and named actions | Backend | none | done, checked in the app |
 | T02 | Document register and source PDFs from the database | Backend | T01 | done, checked in the app |
 | T03 | Sign-in, roles and activity screens | Frontend | T01 | done, checked in the app |
-| T04 | Upload, review and edition history screens | Frontend | T02, T03, T19, T20 | ready |
+| T04 | Upload, review and edition history screens | Frontend | T02, T03, T19, T20 | in progress |
 | T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | done, checked in the app |
-| T20 | Correct misread text before publishing (before T04 and T05) | Backend | T19 | built, in review |
+| T20 | Correct misread text before publishing (before T04 and T05) | Backend | T19 | done, checked in the app |
 | T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19, T20 | ready |
 | T06 | Text positions for citations | Backend | T02 | ready |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |
@@ -84,6 +84,7 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 **Build.** Upload an edition or an amendment (number, product words); real progress from the job instead of the fixed steps and the outdated "not built yet" line; worker status; retry. A review panel before approval: clause tree, text, metadata mismatches, processing log, PDF. Publish with product words and the older-edition confirmation; reject with a reason. Documents tab shows the register from T02; "Add revision" and "Add amendment" open the real upload, filled in.
 **Also, seen while checking T03.** The tab says "Documents (9 PDFs)" whatever the number is; the button says "Publish" while Activity says "Approved" (use one word); dates show as raw timestamps; the table is cut off at 1024 px; the file drop zone can't be used by keyboard; load failures in the Documents, Graph and Directory tabs are silent. Use `adminFetch` and `useConsoleUser` from `src/components/admin/console-session.tsx`.
 **Also, from T19 and T20.** Show the amendment warnings, unread lines and doubtful figures beside the page they are on. Whenever a page was read from a scan, ask the officer to compare its figures with the PDF, even without a warning (a figure in IS 4151 Amendment No. 2 reads "800mm" and raises none). Let the officer correct the changed clauses (T19) and the text (T20).
+**From T20.** `GET` and `PATCH /api/admin/ingest/{id}/text` (shapes in the route header). Activity needs a name for `version.text_correct`. The list's `mismatch_count` does not follow corrections; the detail route's mismatches do.
 **Acceptance.** In the browser: upload a PDF, watch real progress, review, publish, refresh, and still see it. The same for an amendment. A broken PDF shows its reason and can be retried.
 
 ## T19 Read scanned text and amendment slips correctly (backend)
@@ -101,6 +102,7 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 ## T05 Clause lookup, clause links and amendment-aware answers (backend)
 **Read.** ARCHITECTURE.md §7; `src/lib/pipeline/{normalize,retrieve,fuse,package,answer,trust,orchestrator}.ts`; `src/lib/kb/store.ts` (`amended_by`, edges); `src/lib/ingest/links.ts`.
 **Build.** "IS 4151 clause 7.3", "Table 1 of IS 1417" and "Annex C" go straight to that text, and a missing clause is said to be missing. When evidence points to another clause or table of the same document, include it. If a cited clause was changed by a published amendment, include the amendment as evidence and say so; name the edition. Older editions are used only when asked for by year.
+**From T20.** The stored IS 4151 has clause 5 but no 5.1 (misread as "~.1"), so Amendment No. 1 marks 6.3 and 6.6 only. When an amended clause is missing from the edition, its nearest stored parent must still bring the amendment in.
 **Acceptance.** Those questions cite the right clause in the running app. With a published amendment, the answer cites it. `npm run eval:retrieval` is no worse than 56/84 and no passing case fails.
 
 ## T06 Text positions for citations (backend)
