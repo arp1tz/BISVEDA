@@ -113,6 +113,93 @@ def order_blocks_by_column(blocks, width):
     return "\n".join(t.rstrip("\n") for t in out) + "\n", True
 
 
+# ─── Text-layer quality (T19) ─────────────────────────────────────────────────
+# A scanned page can carry a hidden text layer written by a weak OCR ("cl4u.se 5.1"). The score is the share of
+# Latin-script words that do not look like words: a three-letter sequence that never occurs in clean English, or
+# stray symbols, digits or capitals inside a word. Devanagari, numbers and formulas are not counted, so a page is
+# never called poor for lacking English words.
+#
+# text_trigrams.txt holds the letter trigrams of the words (3+ letters) on the born-digital pages of this
+# project's own PDFs (mainly IS 9873 Parts 1 and 3). Measured over the project PDFs (pages with 20+ words):
+# born-digital pages score 0.07 at most, and 133 of 138 score below 0.02; the scanned slips known to be garbled
+# (IS 4151 pages 4 and 5) score 0.21 and 0.34. 0.15 sits in that gap.
+POOR_TEXT_SCORE = 0.15
+
+_EDGE_PUNCT = "()[]{}.,;:!?'\"‘’“”-—–―*…•·"
+_trigrams = None
+
+
+def text_score(text):
+    """Returns (score, words, odd_words). score is None when there are too few words to judge."""
+    global _trigrams
+    if _trigrams is None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "text_trigrams.txt"), encoding="utf-8") as f:
+            _trigrams = set(f.read().split())
+    words = odd = 0
+    for token in text.split():
+        core = token.strip(_EDGE_PUNCT)
+        if not re.search(r"[A-Za-z]", core) and "\ufffd" not in core:
+            continue
+        parts = [x for x in re.split(r"[-/—–―().,;:'’‘\"“”&|\[\]]+", core) if x]
+        if not parts:
+            continue
+        words += 1
+        # A full stop or comma inside a word, or a number ending in a letter ("6.s").
+        bad = bool(re.search(r"[a-z][.,;][a-z]{2}|[A-Za-z],[A-Za-z]|\d\.[a-z]\b", core)) and not re.search(r"www\.|\.(com|org|in)\b", core)
+        for part in parts:
+            if re.search(r"[^A-Za-z0-9%°+=×]", part) and not re.fullmatch(r"[^\x00-\x7f]+|[µμ°×].*", part):
+                bad = True
+            elif re.search(r"[A-Za-z]\d+[A-Za-z]|[a-z][A-Z]", part):
+                bad = True
+            elif len(part) >= 3 and part.isascii() and part.isalpha():
+                w = "^" + part.lower() + "$"
+                bad = bad or any(w[i:i + 3] not in _trigrams for i in range(len(w) - 2))
+        odd += bad
+    return (odd / words if words >= 20 else None), words, odd
+
+
+def read_image(engine, page, dpi, thicken, enhanced):
+    """OCR of one rendered page. Returns (text, confidence, layout, unread_lines) or None when nothing was read."""
+    min_confidence = 0.5
+    if enhanced:
+        # The reader's per-line "upside down" check turns some upright lines over, reads gibberish and drops
+        # them (a whole line of IS 1417 Amendment No. 2, clause 6.2). Scanned pages here are upright.
+        engine.use_angle_cls = False
+    if thicken:
+        # Thickens thin scanned strokes, which the recogniser otherwise misreads (e.g. "6.6" as "6.s").
+        import cv2
+        import numpy as np
+        pix = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY)
+        grey = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width)
+        res, _ = engine(cv2.cvtColor(cv2.erode(grey, np.ones((thicken, thicken), np.uint8)), cv2.COLOR_GRAY2BGR), text_score=0.0)
+    else:
+        pix = page.get_pixmap(dpi=dpi)
+        res, _ = engine(pix.tobytes("png"), text_score=0.0)
+    found = res or []
+    res = [line for line in found if float(line[2]) >= min_confidence]
+    if not res:
+        return None
+    # Lines that were seen but not read well enough to keep. Short ones are mostly list letters and specks.
+    unread = sum(1 for line in found if float(line[2]) < min_confidence and len(line[1].strip()) >= 6)
+    text = "\n".join(line[1] for line in res)
+    layout = None
+    if enhanced:
+        # Same column check on the OCR line boxes (RapidOCR reads across both columns).
+        boxes = []
+        for line in res:
+            xs = [pt[0] for pt in line[0]]
+            ys = [pt[1] for pt in line[0]]
+            boxes.append((min(xs), min(ys), max(xs), max(ys), line[1] + "\n"))
+        ordered, two_col = order_blocks_by_column(boxes, pix.width)
+        if two_col and ordered:
+            layout = "two_column"
+            if clause_inversions(ordered) < clause_inversions(text):
+                text = ordered
+                layout = "two_column_reordered"
+    confidences = [float(line[2]) for line in res if len(line) > 2]
+    return text, (sum(confidences) / len(confidences) if confidences else 0.85), layout, unread
+
+
 # ─── Formatting & Table Helpers ──────────────────────────────────────────────
 
 def format_table_as_markdown(headers, rows):
@@ -146,7 +233,7 @@ def format_table_as_markdown(headers, rows):
 
 # ─── Header / Footer Filter ──────────────────────────────────────────────────
 
-def remove_repetitive_headers_footers(pages_text_list):
+def remove_repetitive_headers_footers(pages_text_list, counted_texts=None):
     """
     Identifies recurring header and footer lines that appear across > 30% of pages
     at the start or end of a page and strips them from the body text.
@@ -157,7 +244,7 @@ def remove_repetitive_headers_footers(pages_text_list):
     top_candidates = Counter()
     bottom_candidates = Counter()
 
-    for text in pages_text_list:
+    for text in counted_texts or pages_text_list:
         lines = [l.strip() for l in text.splitlines() if l.strip()]
         if len(lines) >= 3:
             for l in lines[:3]:
@@ -366,6 +453,7 @@ def extract_pdf_data(pdf_path_or_bytes, enhanced=False):
 
     pages = []
     raw_texts = []
+    counted_texts = []
     ocr_pages_count = 0
     ocr_quality_sum = 0.0
     ocr_engine = None
@@ -420,38 +508,60 @@ def extract_pdf_data(pdf_path_or_bytes, enhanced=False):
         page_is_ocr = False
         page_ocr_quality = 1.0
 
-        if is_scanned_or_corrupted:
+        # 3b. A text layer that is there but reads badly: also read the image, and keep the better of the two.
+        layer_score = ocr_score = None
+        unread_lines = 0
+        layer_words = layer_odd = 0
+        if enhanced:
+            layer_score, layer_words, layer_odd = text_score(native_text)
+        poor_layer = not is_scanned_or_corrupted and layer_score is not None and layer_score > POOR_TEXT_SCORE
+        # Header and footer lines are counted on what the page held before this step, so that replacing one
+        # page's text cannot change any other page.
+        counted_text = native_text + ("\n\n### Extracted Tables:\n" + "\n\n".join(md_tables) if md_tables else "")
+
+        if is_scanned_or_corrupted or poor_layer:
             if ocr_engine is None:
                 ocr_engine = get_ocr()
             if ocr_engine:
                 try:
-                    pix = page.get_pixmap(dpi=150)
-                    res, _ = ocr_engine(pix.tobytes("png"))
-                    if res:
-                        ocr_lines = [l[1] for l in res]
-                        ocr_text = "\n".join(ocr_lines)
-                        if enhanced:
-                            # Same column check on the OCR line boxes (RapidOCR reads across both columns).
-                            boxes = []
-                            for l in res:
-                                xs = [pt[0] for pt in l[0]]
-                                ys = [pt[1] for pt in l[0]]
-                                boxes.append((min(xs), min(ys), max(xs), max(ys), l[1] + "\n"))
-                            ordered_ocr, ocr_two_col = order_blocks_by_column(boxes, pix.width)
-                            if ocr_two_col and ordered_ocr:
-                                page_layout = "two_column"
-                                if clause_inversions(ordered_ocr) < clause_inversions(ocr_text):
-                                    ocr_text = ordered_ocr
-                                    page_layout = "two_column_reordered"
-                        if len(ocr_text.strip()) > 30:
-                            final_page_text = ocr_text
-                            confidences = [float(l[2]) for l in res if len(l) > 2]
-                            page_ocr_quality = sum(confidences) / len(confidences) if confidences else 0.85
-                            page_is_ocr = True
-                            ocr_pages_count += 1
-                            ocr_quality_sum += page_ocr_quality
+                    best = None
+                    if poor_layer:
+                        scored = []
+                        # Thickened strokes first. The plain reading costs as much again, so it is made only
+                        # when the first one still scores badly or leaves much of the page unread.
+                        for dpi, thicken in ((300, 3), (200, 0)):
+                            r = read_image(ocr_engine, page, dpi, thicken, enhanced)
+                            if not r:
+                                continue
+                            score, words, odd = text_score(r[0])
+                            if score is not None:
+                                scored.append((score, words - odd, r))
+                            if score is not None and score <= POOR_TEXT_SCORE and words - odd >= 0.8 * (layer_words - layer_odd):
+                                break
+                        if scored:
+                            # A reading that scores well only by leaving much of the page unread is not better.
+                            most = max([layer_words - layer_odd] + [x[1] for x in scored])
+                            full = [x for x in scored if x[1] >= 0.8 * most]
+                            ocr_score, _, reading = min(full or scored, key=lambda x: x[0])
+                            # Strictly better: a tie keeps the layer.
+                            if full and ocr_score < layer_score:
+                                best = reading
+                                ocr_reason = "poor_text_layer"
+                                # Tables taken from the rejected layer would bring its errors back.
+                                page_tables, md_tables = [], []
+                    else:
+                        best = read_image(ocr_engine, page, 150, 0, enhanced)
+                    if best and len(best[0].strip()) > 30:
+                        final_page_text = best[0]
+                        page_ocr_quality = best[1]
+                        page_layout = best[2] or page_layout
+                        unread_lines = best[3]
+                        page_is_ocr = True
+                        ocr_pages_count += 1
+                        ocr_quality_sum += page_ocr_quality
                 except Exception as ocr_err:
-                    pass
+                    # The page keeps its layer; the quality fields below still report it as poor.
+                    print(f"OCR failed on page {page_num + 1}: {ocr_err}", file=sys.stderr)
 
         # Append formatted tables into page text if not already embedded
         if md_tables:
@@ -474,12 +584,18 @@ def extract_pdf_data(pdf_path_or_bytes, enhanced=False):
                 "alnumRatio": round(alnum_ratio, 3),
                 "wordRatio": None if word_ratio is None else round(word_ratio, 3),
                 "ocrReason": ocr_reason,
+                "layerScore": None if layer_score is None else round(layer_score, 3),
+                "ocrScore": None if ocr_score is None else round(ocr_score, 3),
+                "poorLayer": poor_layer,
+                "unreadLines": unread_lines,
+                "poorText": (text_score(final_page_text)[0] or 0) > POOR_TEXT_SCORE,
             }
         pages.append(page_record)
         raw_texts.append(final_page_text)
+        counted_texts.append(counted_text)
 
     # 4. Clean repetitive headers and footers across pages
-    cleaned_texts = remove_repetitive_headers_footers(raw_texts)
+    cleaned_texts = remove_repetitive_headers_footers(raw_texts, counted_texts)
     for idx, clean_t in enumerate(cleaned_texts):
         pages[idx]["text"] = clean_t
         pages[idx]["charCount"] = len(clean_t)

@@ -15,6 +15,8 @@
  * never inside a table. Used by the ingestion worker; kb:build keeps scripts/kb/chunk.ts.
  */
 
+import { parseAmendmentItems, type AmendmentItem } from "./amendment";
+
 export const STRUCT_PATH_SEP = " › ";
 
 export interface StructPage {
@@ -220,6 +222,22 @@ function splitLines(lines: Line[]): Line[][] {
   return parts;
 }
 
+/**
+ * The passages of one searchable node, from its own lines (the first `headLines` are its heading).
+ * A corrected clause is chunked again with this, so it is split as the worker would split it.
+ */
+export function chunkNode(lines: Line[], headLines: number, hasChildren: boolean): Array<Omit<StructChunk, "nodeKey">> {
+  const join = (ls: Line[]) => ls.map((l) => l.text).join("\n").trim();
+  if (hasChildren && join(lines.slice(headLines)).length < 15) return []; // heading-only parent ("3 TERMINOLOGY")
+  if (join(lines).length < MIN_CHUNK_CHARS) return [];
+  return splitLines(lines).flatMap((part) => {
+    const text = join(part);
+    if (text.length < MIN_CHUNK_CHARS) return [];
+    const pages = part.map((l) => l.page);
+    return [{ text, pageStart: Math.min(...pages), pageEnd: Math.max(...pages) }];
+  });
+}
+
 function finish(nodes: MutableNode[], docTitle: string, extraRejected: number): Structure {
   const byKey = new Map(nodes.map((n) => [n.key, n]));
   const hasChildren = new Set(nodes.map((n) => n.parentKey).filter((k): k is string => Boolean(k)));
@@ -248,15 +266,7 @@ function finish(nodes: MutableNode[], docTitle: string, extraRejected: number): 
   const chunks: StructChunk[] = [];
   for (const n of nodes) {
     if (!n.searchable || n.kind === "root") continue;
-    const body = n.lines.slice(n.headLines).map((l) => l.text).join("\n").trim();
-    if (hasChildren.has(n.key) && body.length < 15) continue; // heading-only parent ("3 TERMINOLOGY")
-    if (n.text.length < MIN_CHUNK_CHARS) continue;
-    for (const part of splitLines(n.lines)) {
-      const text = part.map((l) => l.text).join("\n").trim();
-      if (text.length < MIN_CHUNK_CHARS) continue;
-      const pages = part.map((l) => l.page);
-      chunks.push({ nodeKey: n.key, text, pageStart: Math.min(...pages), pageEnd: Math.max(...pages) });
-    }
+    for (const part of chunkNode(n.lines, n.headLines, hasChildren.has(n.key))) chunks.push({ nodeKey: n.key, ...part });
   }
 
   const count = (k: NodeKind) => nodes.filter((n) => n.kind === k).length;
@@ -467,36 +477,16 @@ export function buildStructure(pages: StructPage[], docTitle: string): Structure
   return finish(nodes, docTitle, rejected);
 }
 
-/** One affected-target label per mention: "4.2", "A-2.1", "Table 2", "Figure 1", "ANNEX B". */
-export function parseAmendmentTargets(target: string): string[] {
-  const out: string[] = [];
-  const push = (s: string) => {
-    if (!out.includes(s)) out.push(s);
-  };
-  let m: RegExpExecArray | null;
-  const clauseRe = /\b(?:sub-)?clauses?\s+((?:[A-H]-)?\d{1,2}(?:\.\d{1,2}){0,4})/gi;
-  while ((m = clauseRe.exec(target))) push(m[1].toUpperCase());
-  const tableRe = /\bTable\s+(\d{1,2}[A-Z]?)/gi;
-  while ((m = tableRe.exec(target))) push(`Table ${m[1]}`);
-  const figRe = /\bFig(?:ure)?\.?\s*(\d{1,2}[A-Z]?)/gi;
-  while ((m = figRe.exec(target))) push(`Figure ${m[1]}`);
-  const annexRe = /\bAnnex\s+([A-H])\b/gi;
-  while ((m = annexRe.exec(target))) push(`ANNEX ${m[1].toUpperCase()}`);
-  return out;
-}
-
-const AMENDMENT_ITEM_RE = /^\(\s*Page\s+\d+\s*,\s*([^)]{1,100})\)/i;
-
 /**
- * An amendment is a list of changes, each starting "(Page N, clause X) — Substitute ...".
- * Each change becomes one node numbered after the first target it changes, so the
- * base edition's clauses can be marked as amended when the amendment is published.
+ * An amendment is a list of changes (see amendment.ts). Each change becomes one node numbered after the
+ * first target it changes or adds. `affected` lists only the changed ones, so that publishing marks the
+ * clauses of the base edition that exist.
  */
 export function buildAmendmentStructure(
   pages: StructPage[],
   docTitle: string,
   amendmentNo: number,
-): Structure & { affected: string[] } {
+): Structure & { affected: string[]; added: string[]; items: AmendmentItem[] } {
   const lines = toLines(pages);
   const nodes: MutableNode[] = [];
   let ord = 0;
@@ -508,34 +498,19 @@ export function buildAmendmentStructure(
   };
   const root = mk("root", "root", null, docTitle, null, false, firstPage);
   let current = mk("front", "front_matter", null, `Amendment No. ${amendmentNo}`, root.key, true, firstPage);
-  const affected: string[] = [];
-  let items = 0;
+  const items = parseAmendmentItems(lines);
+  const heads = new Map(items.map((item) => [item.line, item]));
 
-  for (const line of lines) {
-    const t = line.text.trim();
-    const m = t.match(AMENDMENT_ITEM_RE);
-    if (m) {
-      const targets = parseAmendmentTargets(m[1]);
-      for (const a of targets) if (!affected.includes(a)) affected.push(a);
-      items++;
-      current = mk(
-        `amd:${items}`,
-        "clause",
-        targets[0] ?? null,
-        `Amendment No. ${amendmentNo}: ${m[1].replace(/\s+/g, " ").trim()}`,
-        root.key,
-        true,
-        line.page,
-      );
+  lines.forEach((line, i) => {
+    const item = heads.get(i);
+    if (item) {
+      const title = `Amendment No. ${amendmentNo}: ${item.heading}`;
+      current = mk(`amd:${nodes.length - 1}`, "clause", item.changed[0] ?? item.added[0] ?? null, title, root.key, true, line.page);
     }
     current.lines.push(line);
-  }
+  });
 
-  if (items === 0) {
-    // No "(Page N, ...)" markers: fall back to every clause the text names.
-    const all = lines.map((l) => l.text).join("\n");
-    for (const a of parseAmendmentTargets(all)) if (!affected.includes(a)) affected.push(a);
-  }
-
-  return { ...finish(nodes, docTitle, 0), affected };
+  const affected = [...new Set(items.flatMap((item) => item.changed))];
+  const added = [...new Set(items.flatMap((item) => item.added))];
+  return { ...finish(nodes, docTitle, 0), affected, added, items };
 }

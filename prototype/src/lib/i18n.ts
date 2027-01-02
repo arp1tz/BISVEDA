@@ -253,6 +253,84 @@ export async function translateTo(text: string, tag: string | undefined, hintKey
   return script === "native" ? native || text : text;
 }
 
+// ── Fixed sentences with values in them ────────────────────────────────────
+
+const TEMPLATES = {
+  editions: { en: "Edition quoted: {list}.", hi: "उद्धृत संस्करण: {list}।", mr: "उद्धृत आवृत्ती: {list}." },
+  amd_changed: {
+    en: "Amendment No. {no} to {standard} changed {what}.",
+    hi: "{standard} के संशोधन संख्या {no} ने {what} को बदला है।",
+    mr: "{standard} च्या दुरुस्ती क्रमांक {no} ने {what} बदलले आहे.",
+  },
+  amd_added: {
+    en: "Amendment No. {no} to {standard} added {what}.",
+    hi: "{standard} के संशोधन संख्या {no} ने {what} जोड़ा है।",
+    mr: "{standard} च्या दुरुस्ती क्रमांक {no} ने {what} जोडले आहे.",
+  },
+  amd_deleted: {
+    en: "Amendment No. {no} to {standard} deleted {what}.",
+    hi: "{standard} के संशोधन संख्या {no} ने {what} को हटा दिया है।",
+    mr: "{standard} च्या दुरुस्ती क्रमांक {no} ने {what} काढून टाकले आहे.",
+  },
+  clause_missing: {
+    en: "{label} was not found in our copy of {edition}. Some pages were scanned and not every number reads cleanly, so please check the PDF.",
+    hi: "{edition} की हमारी प्रति में {label} नहीं मिला। कुछ पृष्ठ स्कैन किए हुए हैं और हर संख्या साफ़ नहीं पढ़ी जाती, इसलिए कृपया PDF देखें।",
+    mr: "{edition} च्या आमच्या प्रतीत {label} आढळले नाही. काही पाने स्कॅन केलेली आहेत आणि प्रत्येक क्रमांक स्पष्ट वाचला जात नाही, म्हणून कृपया PDF पाहा.",
+  },
+  clause_within: {
+    en: "{label} is not stored on its own in our copy of {edition}. Its text is inside {holder}, shown below.",
+    hi: "{edition} की हमारी प्रति में {label} अलग से दर्ज नहीं है। उसका पाठ {holder} के अंदर है, जो नीचे दिया गया है।",
+    mr: "{edition} च्या आमच्या प्रतीत {label} स्वतंत्रपणे नोंदलेले नाही. त्याचा मजकूर {holder} मध्ये आहे, तो खाली दिला आहे.",
+  },
+  clause_unnumbered: {
+    en: "{label} was not found under that number in our copy of {edition}. {holder} has a table without a number, shown below, so please check the PDF.",
+    hi: "{edition} की हमारी प्रति में इस संख्या से {label} नहीं मिला। {holder} में बिना संख्या की एक तालिका है, जो नीचे दी गई है, कृपया PDF देखें।",
+    mr: "{edition} च्या आमच्या प्रतीत या क्रमांकाने {label} आढळले नाही. {holder} मध्ये क्रमांक नसलेला एक तक्ता आहे, तो खाली दिला आहे, कृपया PDF पाहा.",
+  },
+  clause_parent: {
+    en: "{label} was not found in our copy of {edition}. Below are the amendment text for it and {parent}, the nearest part we hold.",
+    hi: "{edition} की हमारी प्रति में {label} नहीं मिला। नीचे उसका संशोधन पाठ और {parent} दिया गया है, जो हमारे पास सबसे नज़दीकी भाग है।",
+    mr: "{edition} च्या आमच्या प्रतीत {label} आढळले नाही. खाली त्याचा दुरुस्ती मजकूर आणि आमच्याकडील सर्वात जवळचा भाग {parent} दिला आहे.",
+  },
+  clause_by_amendment: {
+    en: "{label} is not in the text of {edition} itself. What the published amendments say about it is shown below.",
+    hi: "{label} {edition} के मूल पाठ में नहीं है। प्रकाशित संशोधनों में इसके बारे में जो कहा गया है, वह नीचे है।",
+    mr: "{label} {edition} च्या मूळ मजकुरात नाही. प्रकाशित दुरुस्त्यांमध्ये त्याबद्दल काय म्हटले आहे ते खाली आहे.",
+  },
+  year_not_held: {
+    en: "We don't hold the {year} edition of {standard}. Our documents have {held}. Ask without the year to see what that edition says.",
+    hi: "हमारे पास {standard} का {year} संस्करण नहीं है। हमारे दस्तावेज़ों में {held} है। उस संस्करण की जानकारी के लिए वर्ष लिखे बिना पूछें।",
+    mr: "आमच्याकडे {standard} ची {year} आवृत्ती नाही. आमच्या दस्तऐवजांमध्ये {held} आहे. त्या आवृत्तीतील माहितीसाठी वर्ष न लिहिता विचारा.",
+  },
+  older_edition: {
+    en: "You asked for {edition}, an older edition that has since been replaced.",
+    hi: "आपने {edition} के बारे में पूछा है, जो पुराना संस्करण है और अब बदला जा चुका है।",
+    mr: "तुम्ही {edition} बद्दल विचारले आहे, ही जुनी आवृत्ती असून ती आता बदलली आहे.",
+  },
+  longer_than_shown: {
+    en: "The text is longer than what is shown here, so open the PDF for the rest.",
+    hi: "पाठ यहाँ दिखाए गए से लंबा है, बाकी के लिए PDF खोलें।",
+    mr: "मजकूर येथे दाखवलेल्यापेक्षा मोठा आहे, उरलेल्यासाठी PDF उघडा.",
+  },
+  open_pdf: { en: "Open the PDF of {edition}", hi: "{edition} की PDF खोलें", mr: "{edition} ची PDF उघडा" },
+  which_standard: {
+    en: "Which standard's {label} do you mean?",
+    hi: "आप किस मानक के {label} की बात कर रहे हैं?",
+    mr: "तुम्हाला कोणत्या मानकातील {label} हवे आहे?",
+  },
+} satisfies Record<string, Table>;
+
+export type TemplateKey = keyof typeof TEMPLATES;
+
+/** A fixed sentence with values filled in: hand-written for Hindi and Marathi, translated like other text otherwise. */
+export async function tTemplate(key: TemplateKey, tag: string | undefined, values: Record<string, string | number>): Promise<string> {
+  const { language, script } = parseLanguageTag(tag);
+  const row: Table = TEMPLATES[key];
+  const native = script === "native" && (language === "hi" || language === "mr") ? row[language] : undefined;
+  const filled = (native ?? row.en).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+  return native ? filled : translateTo(filled, tag);
+}
+
 /** Returns the hand-written / translated version of a static string. */
 export async function tStatic(key: StaticKey, tag: string | undefined): Promise<string> {
   return translateTo(STATIC[key].en, tag, key);

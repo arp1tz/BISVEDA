@@ -261,6 +261,10 @@ uploaded ─► processing ─► staged ─► published ─► superseded
 | **link** | clauses → `edges` | §6.5 | Never fails; unresolved references logged |
 | **stage** | → `status='staged'` | sanity checks: every chunk has a vector of dim 1024; every clause has a page; counts logged | Check failure → failed |
 
+**As built (P19.19): poor text layers.** `parse_pdf.py --enhanced` scores each page's text layer: the share of Latin words that hold a letter trigram never seen in clean English (`scripts/text_trigrams.txt`, from the born-digital pages of the project PDFs) or stray symbols. Devanagari, numbers and formulas are not counted; pages under 20 words are not judged. Above 0.15 the page image is read too (300 dpi with thickened strokes; also 200 dpi plain if that reading still scores badly or misses much of the page) and the better reading replaces the layer only if it scores strictly lower and does not lose much of the page. `extracted_meta.parse.poor_text_pages` records page, reading used and both scores; a page whose kept text still scores above 0.15 is in `low_quality_pages`. The reader's per-line upside-down check is off here: it turned upright lines over and dropped them. `parse.unread_lines` counts lines seen but not read, and `parse.suspect_numbers` lists figures holding a letter easily taken for a digit ("S00"); both are also warnings in the job log. Neither finds every misread figure, so text read by OCR still has to be compared with the PDF.
+
+**As built (P19.19): amendment slips** (`src/lib/ingest/amendment.ts`). Items are headed `( … )` or `[ … ]` followed by the instruction. Changed targets come from the heading only; the number of a newly inserted clause is read from the start of the inserted text. `extracted_meta.affected_clauses` lists changed labels only (what publishing marks). `extracted_meta.amendment` holds `items`, `new_clauses`, `unclear` (page and heading) and `warnings`, which are also logged on the job.
+
 ### 6.1 Clause tree induction (deterministic)
 1. Join the page lines in reading order. **[change]** Use PyMuPDF `blocks` sorted by column when the page is detected as two-column (x-gap clustering), which fixes the IS 1417 p.10 interleaving.
 2. **Heading candidates** (from the existing regexes in `scripts/kb/chunk.ts`):
@@ -274,6 +278,8 @@ uploaded ─► processing ─► staged ─► published ─► superseded
 4. **Parent** = nearest accepted ancestor by numbering. Annex clauses go under their annex. Tables and figures become children of the clause in which their caption appears, and `CITES_TABLE` edges are added from every clause that mentions them.
 5. **Title** = heading text up to the first sentence break or 120 chars. If the "title" is a sentence fragment (ends without punctuation and the next line continues lowercase), the clause gets no title and the fragment stays as body text, which fixes "1.2 The helmets covered by this standard are".
 6. Text before clause 1 becomes `front_matter` (foreword, committee), replacing the clause "0" bucket. Pages whose clause numbers are garbled (corrupted font, IS 15644) and were not recovered by OCR are attached to the previous accepted clause and flagged in the job log.
+
+**As built (P19.20): corrected text** (`src/lib/ingest/corrections.ts`, `scripts/ingest/reembed.ts`). No new table: `extracted_meta.text_corrections` keeps, per clause id, the original text and title, who, when and `pending`. A correction updates the clause and queues a `reembed` job; the worker re-chunks only that clause with the worker's chunking, embeds it and replaces its passages (an edition's clause links and graph entries are rebuilt too). A `reembed` job never changes the version's status. Publishing is refused while anything is pending, checked under the version's row lock. A reprocess drops the corrections and its job log says so.
 
 ### 6.2 Chunking
 - One chunk per clause body. A clause body > 450 tokens is split on paragraph boundaries, then sentence boundaries, with no overlap (clause-bounded chunks don't need it). A body < 40 tokens with children is not embedded alone; its text goes into each child's `embed_text` path context.
@@ -305,6 +311,11 @@ The upload screen and staging view show these next to the uploader's values; a m
 - `TESTS` / `HALLMARKS`: built from the labs and AHC tables (existing logic in `scripts/kb/graph.ts`).
 
 ## 7. Query-time retrieval
+
+**As built so far (P19.5)** — differs from the target below:
+- A question naming a clause, table, figure, annex or edition year is answered before ranking, with no scores (`lib/kb/clauses.ts` over the clause trees the store holds, `pipeline/lookup.ts`). The evidence is that text and its parts, up to 6,000 characters; a label that is not stored is said to be not found, and ranking is not used as a stand-in. Superseded editions are read only when their year is asked for.
+- Ranked passages are still one 500-character source per chunk. Both paths then append (`package.ts` `withRelated`): up to 3 linked clauses, tables or annexes (`links.ts`, run on the passage at query time, since imported editions have no stored edges), and the items of published amendments that change anything shown. An item whose words already stand in a passage is not repeated.
+- Amendment and edition lines under an answer are fixed text built from the register (`pipeline/notes.ts`). The trust gate also accepts figures that appear whole in a cited source's title.
 
 ```
 understand.ts [keep]  → English working query, intent, language, history-resolved standards
@@ -367,7 +378,12 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 | `POST /api/admin/jobs/{id}/retry` · `POST /api/admin/versions/{id}/reprocess` | S | re-queue |
 | `GET /api/admin/documents` · `GET /api/admin/documents/{id}` | S | every edition and amendment with status, dates, who uploaded and approved, clauses named, changed and not found, and printed history. `{id}` is the document id or link id |
 | `GET /api/admin/versions/{id}` · `/clauses` · `/chunks?clause=` | S | inspector (clause tree, chunks, edges, extracted metadata, warnings) |
+| `GET /api/admin/ingest/{versionId}` | S | **as built (P19.4)**: version, clause tree, link counts, latest 5 jobs and up to 200 log lines of those jobs, so a correction's `reembed` job does not hide how the file was read |
 | `PATCH /api/admin/ingest/{versionId}` `{title?, edition_label?, edition_year?, product_terms?}` | S (not yet published), O (published, superseded) | **as built (P19.2)**: audited; a published change bumps `index_state`. No `reembed` job |
+| `PATCH /api/admin/ingest/{versionId}` `{affected_clauses}` | O | **as built (P19.19)**: replaces the changed-clause list of a processed amendment that is not published (published → 409). Returns `in_base` and `not_in_base`; audited. A reprocess replaces it and the job log says so |
+| `GET /api/admin/ingest/{versionId}/text` | S | **as built (P19.20)**: clauses in order with pages, text, revision, readings to check, original reading of corrected ones; open parse findings; `search_data` ready, waiting or failed |
+| `PATCH /api/admin/ingest/{versionId}/text` `{clause_id, revision, text, title?}` | O | **as built (P19.20)**: corrects a processed version that is not published (published → 409, stale revision → 409). Number never changes; title only on a clause with none under it. Audited |
+| `POST /api/admin/ingest/{versionId}` `{action:"reprocess"}` | S | **as built (P19.20)**: on a staged version with a failed `reembed`, retries only that and keeps the corrections |
 | `GET /api/admin/ingest/{versionId}/file` | S | PDF of any version, not cached |
 | `POST /api/admin/versions/{id}/preview-search` | O | run a query against this staged version only (dry run before approval) |
 | `POST /api/admin/versions/{id}/approve` · `/reject` | O | publish transaction / reject with reason |

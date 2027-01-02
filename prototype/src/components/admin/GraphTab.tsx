@@ -16,6 +16,8 @@ import {
   X,
   Target,
 } from "lucide-react";
+import { adminFetch } from "./console-session";
+import { ErrorNote } from "./ui";
 import type { GraphApiNode, GraphApiLink, GraphApiResponse } from "@/lib/knowledge/types";
 
 // Dynamically import react-force-graph-2d with ssr: false
@@ -70,6 +72,7 @@ export function GraphTab({
   // Data state
   const [graphData, setGraphData] = useState<GraphApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   // Search input state
   const [searchQuery, setSearchQuery] = useState("");
@@ -117,6 +120,7 @@ export function GraphTab({
   // Fetch graph data from API
   const fetchGraph = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const params = new URLSearchParams();
       if (focusedNodeId) {
@@ -130,14 +134,14 @@ export function GraphTab({
         params.set("types", activeTypes.join(","));
       }
 
-      const res = await fetch(`/api/admin/graph?${params.toString()}`);
-      if (res.ok) {
-        const data: GraphApiResponse = await res.json();
-        setGraphData(data);
-        onGraphLoadedRef.current?.(data);
-      }
+      const res = await adminFetch(`/api/admin/graph?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data: GraphApiResponse = await res.json();
+      setGraphData(data);
+      onGraphLoadedRef.current?.(data);
     } catch (err) {
       console.error("[Graph Fetch Error]:", err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -229,6 +233,13 @@ export function GraphTab({
 
   return (
     <div ref={containerRef} className="relative h-full w-full bg-[#1e1e1e] overflow-hidden flex flex-col text-slate-200">
+      {failed && (
+        <div className="absolute bottom-3 left-3 right-3 z-20">
+          <ErrorNote onRetry={() => void fetchGraph()}>
+            Could not load the knowledge graph.{graphData ? " What is shown may be out of date." : ""}
+          </ErrorNote>
+        </div>
+      )}
       {/* Top Floating Controls */}
       <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2">
         {/* Scope Indicator / Local Focus Toggle */}

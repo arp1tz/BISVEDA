@@ -33,12 +33,17 @@ Rules:
 6b. Answer the parts the evidence supports first. Only say you couldn't find something for a part the evidence truly doesn't address.
 7. If conversation history is provided, use it for continuity (don't repeat context the user already has) but only cite from <evidence>, never from history.
 8. Never use an em dash (—). Use a comma, colon, or period instead.
+9. A block with an amendment attribute is a change made by that amendment: say which amendment changed the clause, keep the original and the amended wording apart, and never combine them into new wording. A block's edition attribute is the year of the edition it belongs to.
 
 Reply with the answer text only, no JSON, no preamble.`;
 
 function buildEvidenceBlock(pkg: EvidencePackage): string {
   return pkg.sources
-    .map((s) => `<evidence sid="${s.label}" standard="${s.standard_id}" clause="${s.clause}">\n${s.text}\n</evidence>`)
+    .map((s) => {
+      const edition = s.edition_year ? ` edition="${s.edition_year}"` : "";
+      const amendment = s.amendment_no ? ` amendment="${s.amendment_no}"` : "";
+      return `<evidence sid="${s.label}" standard="${s.standard_id}" clause="${s.clause}"${edition}${amendment}>\n${s.text}\n</evidence>`;
+    })
     .join("\n\n");
 }
 
@@ -138,9 +143,13 @@ export function evidenceOnlyAnswer(pkg: EvidencePackage, language: string): stri
         ? `संबंधित मानक **${pkg.primary_standard.id}**: ${pkg.primary_standard.title} आहे [${pkg.sources[0].label}].`
         : `The relevant standard is **${pkg.primary_standard.id}**: ${pkg.primary_standard.title} [${pkg.sources[0].label}].`,
   ];
-  for (const s of pkg.sources.slice(0, 3)) {
-    const excerpt = s.text.slice(0, 180).trim();
-    lines.push(`- ${excerpt}${s.text.length > 180 ? "…" : ""} [${s.label}]`);
+  // Looked-up text is shown for every source; a ranked answer shows the best three and any amendment text.
+  const shown = pkg.lookup ? pkg.sources : pkg.sources.filter((s, i) => i < 3 || s.amendment_no !== undefined);
+  for (const s of shown) {
+    const limit = pkg.lookup ? 500 : s.amendment_no !== undefined ? 300 : 180;
+    const excerpt = s.text.slice(0, limit).trim();
+    const name = pkg.lookup && s.amendment_no === undefined ? `${s.title}: ` : "";
+    lines.push(`- ${name}${excerpt}${s.text.length > limit ? "…" : ""} [${s.label}]`);
   }
   return lines.join("\n");
 }

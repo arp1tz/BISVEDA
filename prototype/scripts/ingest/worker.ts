@@ -10,6 +10,8 @@
  * A staged version is NOT searchable until an officer publishes it (R2.7).
  * Transient failures are retried with backoff (30 s, 60 s, ...) up to max_attempts;
  * a corrupt file or a document with no readable text fails at once.
+ * A "reembed" job (corrected text, see reembed.ts) rebuilds only the corrected clauses' passages and
+ * leaves the version's status alone, also when it fails.
  * A job whose worker died (lease expired) is put back on the queue.
  * The worker writes a heartbeat so the admin page can say whether it is running.
  */
@@ -20,12 +22,14 @@ import os from "os";
 import path from "path";
 import { DEFAULT_DATABASE_URL, closePool, getPool, query, tx } from "../../src/lib/db/client";
 import { EMBED_MODEL_TAG, generateEmbedding } from "../../src/lib/embeddings";
+import { correctionsOf } from "../../src/lib/ingest/corrections";
 import { slugForId } from "../../src/lib/ingest/ids";
 import { buildGraphFragment, findClauseLinks } from "../../src/lib/ingest/links";
 import { compareMetadata, detectMetadata } from "../../src/lib/ingest/metadata";
 import { buildAmendmentStructure, buildStructure, STRUCT_PATH_SEP, type Structure } from "../../src/lib/ingest/structure";
 import { STORAGE_ROOT } from "../../src/lib/ingest/upload";
 import { parseOriginal, PermanentError } from "./parse-original";
+import { reembedCorrections } from "./reembed";
 
 const POLL_MS = 2000;
 const LEASE = "30 minutes";
@@ -109,12 +113,28 @@ async function claim(): Promise<ClaimedJob | null> {
   return res.rows[0] ?? null;
 }
 
+async function succeed(jobId: string, step: string) {
+  await query(
+    `UPDATE ingestion_jobs SET state = 'succeeded', step = $2, finished_at = now(), lease_until = NULL, error = NULL WHERE id = $1`,
+    [jobId, step],
+  );
+}
+
 async function processJob(job: ClaimedJob) {
   await log(job.id, "info", "claimed", `${job.type}, attempt ${job.attempts} of ${job.max_attempts} (worker ${WORKER_ID})`);
-  await query(`UPDATE document_versions SET status = 'processing' WHERE id = $1`, [job.version_id]);
+  // Corrected text keeps the version as it is; every other job reads the whole file.
+  const textOnly = job.type === "reembed";
+  if (!textOnly) await query(`UPDATE document_versions SET status = 'processing' WHERE id = $1`, [job.version_id]);
 
-  let step = "parsing";
+  let step = textOnly ? "embedding" : "parsing";
   try {
+    if (textOnly) {
+      await setStep(job.id, step);
+      await reembedCorrections(job.version_id, (message) => log(job.id, "info", "embed", message));
+      await succeed(job.id, "embedded");
+      return;
+    }
+
     // ── parsing ──────────────────────────────────────────────────────────
     await setStep(job.id, step);
     const [v] = await query<VersionRow>(
@@ -143,9 +163,30 @@ async function processJob(job: ClaimedJob) {
         reordered_pages: parsed.reorderedPages,
         empty_pages: parsed.emptyPages,
         low_quality_pages: parsed.lowQualityPages,
+        poor_text_pages: parsed.poorTextPages,
+        unread_lines: parsed.unreadLines,
+        suspect_numbers: parsed.suspectNumbers,
         stripped_pages: parsed.strippedPages,
       },
     );
+    for (const p of parsed.poorTextPages) {
+      await log(
+        job.id,
+        p.used === "ocr" ? "info" : "warn",
+        "parse",
+        p.used === "ocr"
+          ? `Page ${p.page}: the text layer reads badly (score ${p.layer_score}); read from the page image instead (score ${p.ocr_score}).`
+          : `Page ${p.page}: the text layer reads badly (score ${p.layer_score}) and the page image did not read better (score ${p.ocr_score ?? "none"}); the layer was kept.`,
+        p,
+      );
+    }
+
+    for (const u of parsed.unreadLines) {
+      await log(job.id, "warn", "parse", `Page ${u.page}: ${u.lines} ${u.lines === 1 ? "line" : "lines"} could not be read from the page image and ${u.lines === 1 ? "is" : "are"} missing from the text. Check the PDF.`, u);
+    }
+    for (const s of parsed.suspectNumbers) {
+      await log(job.id, "warn", "parse", `Page ${s.page}: these figures may be misread: ${s.values.join(", ")}. Check the PDF.`, s);
+    }
 
     // ── structuring ──────────────────────────────────────────────────────
     step = "structuring";
@@ -156,10 +197,31 @@ async function processJob(job: ClaimedJob) {
 
     let structure: Structure;
     let affected: string[] = [];
+    let amendment: Record<string, unknown> | undefined;
+    const warnings: string[] = [];
     if (v.kind === "amendment") {
       const amd = buildAmendmentStructure(contentPages, `${v.document_id} Amendment No. ${v.amendment_no}`, v.amendment_no ?? 0);
       structure = amd;
       affected = amd.affected;
+      const unclear = amd.items.filter((i) => i.unclear).map((i) => ({ page: i.page, text: i.heading }));
+      if (!affected.length) {
+        warnings.push(
+          amd.added.length
+            ? "This slip names no existing clause that it changes; it only adds new text. Check it against the PDF."
+            : "No changed clause was found in this slip. Check it against the PDF before publishing.",
+        );
+      }
+      if (unclear.length) {
+        warnings.push(
+          `Could not read with certainty: ${unclear.map((u) => `page ${u.page} "${u.text}"`).join("; ")}. Check the PDF and correct the list of changed clauses.`,
+        );
+      }
+      amendment = {
+        new_clauses: amd.added,
+        items: amd.items.map(({ page, action, heading, changed, added, parts, unclear: u }) => ({ page, action, heading, changed, added, parts, unclear: u })),
+        unclear,
+        warnings,
+      };
     } else {
       structure = buildStructure(contentPages, versionTitle);
     }
@@ -193,9 +255,31 @@ async function processJob(job: ClaimedJob) {
       "info",
       "structure",
       `${structure.stats.clauses} clauses (${structure.stats.untitledClauses} untitled), ${structure.stats.annexes} annexes, ${structure.stats.tables} tables, ${structure.stats.figures} figures, ${structure.chunks.length} chunks, ${links.length} links` +
-        (v.kind === "amendment" ? `; changes ${affected.length ? affected.join(", ") : "no clause it could identify"}` : ""),
+        (v.kind === "amendment"
+          ? `; changes ${affected.length ? affected.join(", ") : "no clause it could identify"}` +
+            ((amendment!.new_clauses as string[]).length ? `; new ${(amendment!.new_clauses as string[]).join(", ")}` : "")
+          : ""),
       { stats: structure.stats, mismatches },
     );
+    for (const w of warnings) await log(job.id, "warn", "amendment", w);
+    const textCorrections = Object.values(correctionsOf(v.extracted_meta));
+    if (textCorrections.length) {
+      await log(
+        job.id,
+        "warn",
+        "structure",
+        `Reprocessing replaced the text corrections made by ${[...new Set(textCorrections.map((c) => c.by))].join(", ")} (${textCorrections.map((c) => c.number ?? "front matter").join(", ")}).`,
+      );
+    }
+    const correction = v.extracted_meta?.affected_correction;
+    if (correction) {
+      await log(
+        job.id,
+        "warn",
+        "amendment",
+        `Reprocessing replaced the list of changed clauses corrected by ${correction.by} (${correction.clauses.join(", ") || "none"}).`,
+      );
+    }
     if (mismatches.length) {
       await log(job.id, "warn", "metadata", mismatches.map((m) => `${m.field}: uploaded "${m.uploaded}", PDF says "${m.detected}"`).join("; "));
     }
@@ -294,6 +378,9 @@ async function processJob(job: ClaimedJob) {
           reordered_pages: parsed.reorderedPages,
           empty_pages: parsed.emptyPages,
           low_quality_pages: parsed.lowQualityPages,
+          poor_text_pages: parsed.poorTextPages,
+          unread_lines: parsed.unreadLines,
+          suspect_numbers: parsed.suspectNumbers,
           stripped_pages: parsed.strippedPages,
         },
         structure: structure.stats,
@@ -301,6 +388,9 @@ async function processJob(job: ClaimedJob) {
         mismatches,
         graph: fragment,
         affected_clauses: v.kind === "amendment" ? affected : undefined,
+        amendment,
+        affected_correction: v.kind === "amendment" ? null : undefined,
+        text_corrections: null,
         link_counts: links.reduce<Record<string, number>>((acc, l) => ((acc[l.type] = (acc[l.type] ?? 0) + 1), acc), {}),
       };
       await client.query(
@@ -312,11 +402,8 @@ async function processJob(job: ClaimedJob) {
       );
     });
 
-    await query(
-      `UPDATE ingestion_jobs SET state = 'succeeded', step = 'staged', finished_at = now(), lease_until = NULL, error = NULL WHERE id = $1`,
-      [job.id],
-    );
-    await log(job.id, "info", "staged", `${structure.nodes.length - 1} clause nodes, ${structure.chunks.length} chunks. Waiting for officer approval.`);
+    await succeed(job.id, "staged");
+    await log(job.id, "info", "staged", `${structure.nodes.length - 1} clause nodes, ${structure.chunks.length} chunks. Waiting to be published.`);
   } catch (err: any) {
     const message = String(err?.message ?? err).slice(0, 1000);
     const permanent = err instanceof PermanentError;
@@ -328,7 +415,7 @@ async function processJob(job: ClaimedJob) {
           WHERE id = $1`,
         [job.id, step, `${step}: ${message}`, String(delay)],
       );
-      await query(`UPDATE document_versions SET status = 'uploaded' WHERE id = $1`, [job.version_id]);
+      if (!textOnly) await query(`UPDATE document_versions SET status = 'uploaded' WHERE id = $1`, [job.version_id]);
       return;
     }
     await log(job.id, "error", step, message);
@@ -336,7 +423,7 @@ async function processJob(job: ClaimedJob) {
       `UPDATE ingestion_jobs SET state = 'failed', step = $2, error = $3, finished_at = now(), lease_until = NULL WHERE id = $1`,
       [job.id, step, `${step}: ${message}`],
     );
-    await query(`UPDATE document_versions SET status = 'failed' WHERE id = $1`, [job.version_id]);
+    if (!textOnly) await query(`UPDATE document_versions SET status = 'failed' WHERE id = $1`, [job.version_id]);
   }
 }
 

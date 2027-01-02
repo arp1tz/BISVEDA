@@ -254,7 +254,7 @@ export async function POST(req: NextRequest) {
         status: "uploaded",
         message:
           `Stored ${file.name} (${Math.round(check.bytes / 1024)} KB) as ${kind === "amendment" ? `Amendment No. ${amendmentNo} to ` : ""}${norm.id}` +
-          ` and queued it for ingestion. It is not searchable until an officer approves it.`,
+          ` and queued it for ingestion. It is not searchable until an officer or admin publishes it.`,
       },
       { status: 201 },
     );

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { FlaskConical, Award, Search, ExternalLink, Calendar, MapPin, CheckCircle2, AlertCircle } from "lucide-react";
+import { adminFetch } from "./console-session";
+import { ErrorNote } from "./ui";
 import type { LabRecord, AhcRecord } from "@/lib/kb/types";
 
 export function DirectoryTab() {
@@ -10,6 +12,8 @@ export function DirectoryTab() {
   const [ahcs, setAhcs] = useState<AhcRecord[]>([]);
   const [retrievedAt, setRetrievedAt] = useState<{ labs: string; ahc: string }>({ labs: "", ahc: "" });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 50;
@@ -17,22 +21,23 @@ export function DirectoryTab() {
   useEffect(() => {
     async function loadDirectory() {
       setLoading(true);
+      setFailed(false);
       try {
-        const res = await fetch("/api/admin/directory");
-        if (res.ok) {
-          const data = await res.json();
-          setLabs(data.labs || []);
-          setAhcs(data.ahcs || []);
-          setRetrievedAt(data.retrieved_at || { labs: "2026-09-27", ahc: "2026-09-27" });
-        }
+        const res = await adminFetch("/api/admin/directory");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setLabs(data.labs || []);
+        setAhcs(data.ahcs || []);
+        setRetrievedAt(data.retrieved_at || { labs: "", ahc: "" });
       } catch (err) {
         console.error("Failed to load directory:", err);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
     }
     loadDirectory();
-  }, []);
+  }, [attempt]);
 
   // Reset page when tab or search query changes
   useEffect(() => {
@@ -126,7 +131,7 @@ export function DirectoryTab() {
 
         <div className="flex items-center gap-3 text-xs text-[#64748B]">
           <span>
-            Showing <strong>{(page - 1) * pageSize + 1}</strong> –{" "}
+            Showing <strong>{totalItems ? (page - 1) * pageSize + 1 : 0}</strong> –{" "}
             <strong>{Math.min(page * pageSize, totalItems)}</strong> of {totalItems}
           </span>
 
@@ -160,6 +165,12 @@ export function DirectoryTab() {
           <div className="py-20 text-center text-xs text-slate-500">
             Loading official directory records…
           </div>
+        ) : failed ? (
+          <div className="p-4">
+            <ErrorNote onRetry={() => setAttempt((n) => n + 1)}>Could not load the directory.</ErrorNote>
+          </div>
+        ) : !totalItems ? (
+          <p className="py-20 text-center text-xs text-[#64748B]">No records match.</p>
         ) : activeTab === "labs" ? (
           /* Testing Labs Table */
           <table className="w-full text-left text-xs border-collapse">

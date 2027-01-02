@@ -24,7 +24,7 @@
 
 import fs from "fs";
 import path from "path";
-import type { AhcRecord, Domain, GraphEdge, GraphEdgeType, GraphNode, GraphNodeType, KbChunk, KbDoc, KbGraph, KbStandard, LabRecord } from "./types";
+import type { AhcRecord, Domain, GraphEdge, GraphEdgeType, GraphNode, GraphNodeType, KbChunk, KbClause, KbDoc, KbGraph, KbStandard, KbVersion, LabRecord } from "./types";
 import { getPool, query, toVectorLiteral } from "../db/client";
 
 export type KbSource = "db" | "json";
@@ -42,6 +42,9 @@ export interface StoreData {
   labs: LabRecord[];
   ahcs: AhcRecord[];
   docs: KbDoc[];
+  /** Published and superseded editions and amendments, with their clause trees. */
+  versions: KbVersion[];
+  clauses: KbClause[];
   /** db mode only: chunks table row id for each entry of `chunks` (same index). */
   rowIds?: string[];
 }
@@ -51,6 +54,7 @@ interface Store extends StoreData {
   chunksByStandard: Map<string, KbChunk[]>;
   standardsById: Map<string, KbStandard>;
   docsById: Map<string, KbDoc>;
+  clausesByVersion: Map<string, KbClause[]>;
   /** Increments on every (re)load; caches derived from the store (BM25) key on it. */
   generation: number;
 }
@@ -106,16 +110,31 @@ function loadJson<T>(subpath: string, fallback: T): T {
 export function loadJsonSources(): StoreData {
   // KB_JSON_CHUNKS (experiments only): read chunks from another file, e.g. to compare chunkers in eval:retrieval.
   const altChunks = process.env.KB_JSON_CHUNKS;
+  const chunks = altChunks
+    ? (JSON.parse(fs.readFileSync(path.resolve(altChunks), "utf-8")) as KbChunk[])
+    : loadJson<KbChunk[]>(path.join("kb", "chunks.json"), []);
+  const standards = loadJson<KbStandard[]>(path.join("kb", "standards.json"), []);
   return {
-    chunks: altChunks
-      ? (JSON.parse(fs.readFileSync(path.resolve(altChunks), "utf-8")) as KbChunk[])
-      : loadJson<KbChunk[]>(path.join("kb", "chunks.json"), []),
-    standards: loadJson<KbStandard[]>(path.join("kb", "standards.json"), []),
+    chunks,
+    ...clausesFromChunks(chunks, standards),
+    standards,
     graph: loadJson<KbGraph>(path.join("kb", "graph.json"), { nodes: [], edges: [] }),
     labs: loadJson<LabRecord[]>(path.join("directory", "labs.json"), []),
     ahcs: loadJson<AhcRecord[]>(path.join("directory", "ahc.json"), []),
     docs: loadJson<KbDoc[]>(path.join("kb", "docs.json"), []),
   };
+}
+
+/** The JSON files hold no clause tree or amendments: one node per passage, one edition per standard. */
+function clausesFromChunks(chunks: KbChunk[], standards: KbStandard[]): Pick<StoreData, "versions" | "clauses"> {
+  const versions: KbVersion[] = standards.map((s) => ({
+    id: s.doc_id, standard_id: s.id, kind: "edition", status: "published", year: s.year, link_id: s.doc_id,
+  }));
+  const clauses: KbClause[] = chunks.map((c, i) => ({
+    id: c.chunk_id, version_id: c.doc_id, parent_id: null, kind: c.clause === "0" ? "front_matter" : "clause",
+    number: c.clause, title: c.clause_title, page: c.page_start, ord: i, text: c.text,
+  }));
+  return { versions, clauses };
 }
 
 // ── DB source ────────────────────────────────────────────────────────────────
@@ -124,7 +143,7 @@ const und = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
 /** Reads the published (searchable) knowledge base from PostgreSQL into the same shapes as the JSON files. */
 export async function loadDbSources(): Promise<StoreData> {
-  const [chunkRows, stdRows, docRows, nodeRows, edgeRows, labRows, ahcRows] = await Promise.all([
+  const [chunkRows, stdRows, docRows, nodeRows, edgeRows, labRows, ahcRows, versionRows, clauseRows] = await Promise.all([
     query<{
       row_id: string; chunk_id: string; doc_id: string; standard_id: string; clause: string | null; clause_title: string | null;
       path: string; page_start: number; page_end: number; text: string; tokens: number; sha256: string; amended_by: string[] | null;
@@ -178,6 +197,27 @@ export async function loadDbSources(): Promise<StoreData> {
       metals: string | null; contact: string | null; status: string; validity: string | null; lat: number | null; lng: number | null;
       geocode: string; source_url: string; retrieved_at: Date;
     }>(`SELECT * FROM ahcs ORDER BY ord`),
+    query<{
+      id: string; standard_id: string; kind: KbVersion["kind"]; status: KbVersion["status"]; edition_year: number | null;
+      edition_label: string | null; amendment_no: number | null; base_version_id: string | null; slug: string;
+      items: KbVersion["items"] | null; affected: string[] | null;
+    }>(
+      `SELECT v.id, v.document_id AS standard_id, v.kind, v.status, v.edition_year, v.edition_label, v.amendment_no,
+              v.base_version_id, COALESCE(d.legacy_doc_id, d.id) AS slug,
+              v.extracted_meta->'amendment'->'items' AS items, v.extracted_meta->'affected_clauses' AS affected
+         FROM document_versions v JOIN documents d ON d.id = v.document_id
+        WHERE v.status IN ('published', 'superseded')
+        ORDER BY v.document_id, v.edition_year, v.amendment_no`
+    ),
+    query<{
+      id: string; version_id: string; parent_id: string | null; kind: string; number: string | null; title: string | null;
+      page_start: number; ord: number; text: string;
+    }>(
+      `SELECT c.id, c.version_id, c.parent_id, c.kind, c.number, c.title, c.page_start, c.ord, c.text
+         FROM clauses c JOIN document_versions v ON v.id = c.version_id
+        WHERE v.status IN ('published', 'superseded') AND c.kind NOT IN ('root', 'note')
+        ORDER BY c.version_id, c.ord`
+    ),
   ]);
 
   const chunks: KbChunk[] = chunkRows.map((r) => {
@@ -269,7 +309,25 @@ export async function loadDbSources(): Promise<StoreData> {
     retrieved_at: r.retrieved_at.toISOString(),
   }));
 
-  return { chunks, standards, graph, labs, ahcs, docs, rowIds: chunkRows.map((r) => r.row_id) };
+  const versions: KbVersion[] = versionRows.map((r) => ({
+    id: r.id,
+    standard_id: r.standard_id,
+    kind: r.kind,
+    status: r.status,
+    year: und(r.edition_year),
+    label: und(r.edition_label),
+    amendment_no: und(r.amendment_no),
+    base_id: und(r.base_version_id),
+    link_id: r.status === "superseded" ? r.id : r.kind === "amendment" ? `${r.slug}~amd${r.amendment_no}` : r.slug,
+    items: und(r.items),
+    affected: und(r.affected),
+  }));
+  const clauses: KbClause[] = clauseRows.map((r) => ({
+    id: r.id, version_id: r.version_id, parent_id: r.parent_id, kind: r.kind, number: r.number,
+    title: r.title ?? "", page: r.page_start, ord: r.ord, text: r.text,
+  }));
+
+  return { chunks, standards, graph, labs, ahcs, docs, versions, clauses, rowIds: chunkRows.map((r) => r.row_id) };
 }
 
 // ── Snapshot management ─────────────────────────────────────────────────────
@@ -285,6 +343,12 @@ function buildStore(data: StoreData): Store {
   for (const s of data.standards) standardsById.set(s.id, s);
   const docsById = new Map<string, KbDoc>();
   for (const d of data.docs) docsById.set(d.doc_id, d);
+  const clausesByVersion = new Map<string, KbClause[]>();
+  for (const c of data.clauses) {
+    const list = clausesByVersion.get(c.version_id) ?? [];
+    list.push(c);
+    clausesByVersion.set(c.version_id, list);
+  }
   const chunkByRowId = new Map<string, KbChunk>();
   data.rowIds?.forEach((id, i) => chunkByRowId.set(id, data.chunks[i]));
 
@@ -295,7 +359,7 @@ function buildStore(data: StoreData): Store {
         : "[kb/store] 0 chunks loaded. Run `npm run kb:build` from prototype/ before starting the app."
     );
   }
-  return { ...data, chunksByStandard, standardsById, docsById, chunkByRowId, generation: ++state.generation };
+  return { ...data, chunksByStandard, standardsById, docsById, chunkByRowId, clausesByVersion, generation: ++state.generation };
 }
 
 /**
@@ -371,6 +435,15 @@ export function getAllChunks(): KbChunk[] {
 
 export function getAllStandards(): KbStandard[] {
   return load().standards;
+}
+
+/** Every published or superseded edition and amendment. */
+export function getVersions(): KbVersion[] {
+  return load().versions;
+}
+
+export function getClauses(versionId: string): KbClause[] {
+  return load().clausesByVersion.get(versionId) ?? [];
 }
 
 export function getGraph(): KbGraph {

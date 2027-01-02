@@ -33,7 +33,7 @@ export function checkPdfBuffer(buf: Buffer): UploadCheck {
   // A complete PDF ends with %%EOF near the end of the file. Missing it usually means a truncated upload.
   const tail = buf.subarray(Math.max(0, buf.length - 1024)).toString("latin1");
   if (!tail.includes("%%EOF")) {
-    return { ok: false, status: 400, error: "The PDF looks truncated: no %%EOF marker at the end of the file." };
+    return { ok: false, status: 400, error: "The PDF is incomplete: the end of the file is missing. Get the file again and upload that copy." };
   }
   return { ok: true, sha256: createHash("sha256").update(buf).digest("hex"), bytes: buf.length };
 }
