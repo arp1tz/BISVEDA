@@ -279,6 +279,8 @@ uploaded ─► processing ─► staged ─► published ─► superseded
 5. **Title** = heading text up to the first sentence break or 120 chars. If the "title" is a sentence fragment (ends without punctuation and the next line continues lowercase), the clause gets no title and the fragment stays as body text, which fixes "1.2 The helmets covered by this standard are".
 6. Text before clause 1 becomes `front_matter` (foreword, committee), replacing the clause "0" bucket. Pages whose clause numbers are garbled (corrupted font, IS 15644) and were not recovered by OCR are attached to the previous accepted clause and flagged in the job log.
 
+**As built (P19.20): corrected text** (`src/lib/ingest/corrections.ts`, `scripts/ingest/reembed.ts`). No new table: `extracted_meta.text_corrections` keeps, per clause id, the original text and title, who, when and `pending`. A correction updates the clause and queues a `reembed` job; the worker re-chunks only that clause with the worker's chunking, embeds it and replaces its passages (an edition's clause links and graph entries are rebuilt too). A `reembed` job never changes the version's status. Publishing is refused while anything is pending, checked under the version's row lock. A reprocess drops the corrections and its job log says so.
+
 ### 6.2 Chunking
 - One chunk per clause body. A clause body > 450 tokens is split on paragraph boundaries, then sentence boundaries, with no overlap (clause-bounded chunks don't need it). A body < 40 tokens with children is not embedded alone; its text goes into each child's `embed_text` path context.
 - A table is never split; one > 1,000 tokens is split by row groups with the header row repeated.
@@ -373,6 +375,9 @@ All `/api/admin/*` routes require a session. Roles: **S** = staff, **O** = offic
 | `GET /api/admin/versions/{id}` · `/clauses` · `/chunks?clause=` | S | inspector (clause tree, chunks, edges, extracted metadata, warnings) |
 | `PATCH /api/admin/ingest/{versionId}` `{title?, edition_label?, edition_year?, product_terms?}` | S (not yet published), O (published, superseded) | **as built (P19.2)**: audited; a published change bumps `index_state`. No `reembed` job |
 | `PATCH /api/admin/ingest/{versionId}` `{affected_clauses}` | O | **as built (P19.19)**: replaces the changed-clause list of a processed amendment that is not published (published → 409). Returns `in_base` and `not_in_base`; audited. A reprocess replaces it and the job log says so |
+| `GET /api/admin/ingest/{versionId}/text` | S | **as built (P19.20)**: clauses in order with pages, text, revision, readings to check, original reading of corrected ones; open parse findings; `search_data` ready, waiting or failed |
+| `PATCH /api/admin/ingest/{versionId}/text` `{clause_id, revision, text, title?}` | O | **as built (P19.20)**: corrects a processed version that is not published (published → 409, stale revision → 409). Number never changes; title only on a clause with none under it. Audited |
+| `POST /api/admin/ingest/{versionId}` `{action:"reprocess"}` | S | **as built (P19.20)**: on a staged version with a failed `reembed`, retries only that and keeps the corrections |
 | `GET /api/admin/ingest/{versionId}/file` | S | PDF of any version, not cached |
 | `POST /api/admin/versions/{id}/preview-search` | O | run a query against this staged version only (dry run before approval) |
 | `POST /api/admin/versions/{id}/approve` · `/reject` | O | publish transaction / reject with reason |
