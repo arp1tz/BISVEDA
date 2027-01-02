@@ -11,7 +11,9 @@
  *        amendment: needs a published base edition; the clauses it changes are marked as amended.
  * POST { action: "reject", reason?: string }     a staged version is never searchable.
  * POST { action: "reprocess" }                    a failed, staged or rejected version is queued again.
- * PATCH { title?, edition_label?, edition_year?, product_terms? }   corrects the details of a version.
+ * PATCH { title?, edition_label?, edition_year?, product_terms?, affected_clauses? }   corrects the details of a version.
+ *        affected_clauses (officer or admin, an amendment that is processed and not yet published) replaces the
+ *        list of clauses it changes; the reply says which labels the base edition has. Reprocessing replaces it.
  *        Not yet published: any role. Published or superseded: officer or admin.
  *        On the published edition, title and product words are the document's, so readers see them.
  * Every decision writes audit_log and publishing bumps index_state, so running stores reload.
@@ -344,6 +346,18 @@ interface Details {
   edition_label?: string | null;
   edition_year?: number | null;
   product_terms?: string[];
+  affected_clauses?: string[];
+}
+
+/** "6.2", "A-2.1", "Table 1", "Figure 7" or "ANNEX B", in the spelling the register uses; null for anything else. */
+function clauseLabel(value: unknown): string | null {
+  const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  let m: RegExpMatchArray | null;
+  if (/^(?:[A-H]-)?\d{1,2}(?:\.\d{1,2}){0,4}$/i.test(text)) return text.toUpperCase();
+  if ((m = text.match(/^table (\d{1,2}[A-Z]?)$/i))) return `Table ${m[1].toUpperCase()}`;
+  if ((m = text.match(/^figure (\d{1,2}[A-Z]?)$/i))) return `Figure ${m[1].toUpperCase()}`;
+  if ((m = text.match(/^annex ([A-H])$/i))) return `ANNEX ${m[1].toUpperCase()}`;
+  return null;
 }
 
 function readDetails(body: unknown): Details {
@@ -370,8 +384,14 @@ function readDetails(body: unknown): Details {
         throw bad("Enter up to 20 product words of 3 to 60 characters each.");
       }
       out.product_terms = terms;
+    } else if (key === "affected_clauses") {
+      const labels = Array.isArray(value) && value.length <= 50 ? value.map(clauseLabel) : null;
+      if (!labels || labels.includes(null)) {
+        throw bad('Send up to 50 clause labels such as "6.2", "A-2.1", "Table 1", "Figure 7" or "ANNEX B".');
+      }
+      out.affected_clauses = Array.from(new Set(labels as string[]));
     } else {
-      throw bad(`Only title, edition_label, edition_year and product_terms can be changed, not "${key}".`);
+      throw bad(`Only title, edition_label, edition_year, product_terms and affected_clauses can be changed, not "${key}".`);
     }
   }
   if (!Object.keys(out).length) throw bad("Nothing to change.");
@@ -389,8 +409,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ve
     const wanted = readDetails(await req.json().catch(() => null));
     const result = await tx(async (client) => {
       const cur = await client.query<Record<string, any>>(
-        `SELECT v.document_id, v.kind, v.status, v.amendment_no, v.edition_label, v.edition_year, v.extracted_meta,
-                d.title, d.product_terms
+        `SELECT v.document_id, v.kind, v.status, v.amendment_no, v.base_version_id, v.edition_label, v.edition_year,
+                v.extracted_meta, d.title, d.product_terms
            FROM document_versions v JOIN documents d ON d.id = v.document_id
           WHERE v.id = $1 FOR UPDATE OF v, d`,
         [versionId],
@@ -406,20 +426,48 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ve
       }
 
       const meta = v.extracted_meta ?? {};
+      const corrected = wanted.affected_clauses;
+      let inBase: string[] = [];
+      if (corrected) {
+        if (user.role === "staff") throw new DecisionError("Only an officer or admin can correct the changed clauses.", 403);
+        if (v.kind !== "amendment") throw new DecisionError("Only an amendment has a list of changed clauses.", 409);
+        if (visible) {
+          throw new DecisionError("This amendment is published, so its list of changed clauses can no longer be changed.", 409);
+        }
+        if (v.status !== "staged" && v.status !== "rejected") {
+          throw new DecisionError("The changed clauses can be corrected once the amendment has been processed.", 409);
+        }
+        const found = await client.query<{ number: string }>(
+          `SELECT DISTINCT upper(number) AS number FROM clauses WHERE version_id = $1 AND upper(number) = ANY($2::text[])`,
+          [v.base_version_id, corrected.map((c) => c.toUpperCase())],
+        );
+        inBase = corrected.filter((c) => found.rows.some((r) => r.number === c.toUpperCase()));
+      }
+      const check = corrected && { in_base: inBase, not_in_base: corrected.filter((c) => !inBase.includes(c)) };
       const current = v.kind === "edition" && v.status === "published";
       const now: Required<Details> = {
+        affected_clauses: meta.affected_clauses ?? [],
         title: current ? v.title : meta.submitted_title ?? v.title,
         edition_label: v.edition_label,
         edition_year: v.edition_year,
         product_terms: current ? v.product_terms : meta.submitted_product_terms ?? [],
       };
       const changed = (Object.keys(wanted) as (keyof Details)[]).filter((k) => JSON.stringify(wanted[k]) !== JSON.stringify(now[k]));
-      if (!changed.length) return { changed, publishedChange: false };
+      if (!changed.length) return { changed, check, publishedChange: false };
       const next = { ...now, ...wanted };
 
       const patch: Record<string, unknown> = {};
       if (changed.includes("title")) patch.submitted_title = next.title;
       if (changed.includes("product_terms")) patch.submitted_product_terms = next.product_terms;
+      if (changed.includes("affected_clauses")) {
+        patch.affected_clauses = next.affected_clauses;
+        patch.affected_correction = { by: user.username, at: new Date().toISOString(), clauses: next.affected_clauses };
+        // The parser's warnings were about its own list; what it could not read stays recorded beside them.
+        patch.amendment = {
+          ...meta.amendment,
+          warnings: next.affected_clauses.length ? [] : ["No changed clause is listed for this slip."],
+        };
+      }
       // The differences from what the PDF says are shown to the officer, so they follow the correction.
       if (meta.detected) {
         patch.mismatches = compareMetadata(
@@ -453,11 +501,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ve
         `INSERT INTO audit_log (action, target_kind, target_id, before, after, user_id) VALUES ('version.edit', 'document_version', $1, $2, $3, $4)`,
         [versionId, pick(now), pick(next), user.id],
       );
-      return { changed, publishedChange: visible };
+      return { changed, check, publishedChange: visible };
     });
 
     if (result.publishedChange) invalidateStoreCache();
-    return NextResponse.json({ version_id: versionId, changed: result.changed });
+    return NextResponse.json({ version_id: versionId, changed: result.changed, ...result.check });
   } catch (err: any) {
     if (err instanceof DecisionError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("[ingest] edit failed:", err);
