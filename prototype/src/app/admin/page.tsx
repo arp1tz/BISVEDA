@@ -9,20 +9,46 @@ import { IngestionTab } from "@/components/admin/IngestionTab";
 import { ActivityTab } from "@/components/admin/ActivityTab";
 import { ConsoleHeader, type ConsoleTab } from "@/components/admin/ConsoleHeader";
 import { ConsoleUserGate } from "@/components/admin/console-session";
+import { LeaveGuardProvider, useLeave } from "@/components/admin/leave-guard";
+import { RegisterProvider } from "@/components/admin/register";
+import type { Prefill } from "@/components/admin/ingest/UploadForm";
 import type { GraphApiNode, GraphApiLink, GraphApiResponse } from "@/lib/knowledge/types";
 
 export default function AdminDashboardPage() {
   return (
     <div className="flex flex-col h-dvh w-full overflow-hidden bg-white text-[#0F172A] font-sans">
       <ConsoleUserGate>
-        <Console />
+        <LeaveGuardProvider>
+          <RegisterProvider>
+            <Console />
+          </RegisterProvider>
+        </LeaveGuardProvider>
       </ConsoleUserGate>
     </div>
   );
 }
 
+const TAB_IDS: ConsoleTab[] = ["graph", "docs", "ingest", "directory", "activity"];
+
+/** The tab and the file under review are kept in the address, so a reload comes back to them. */
+function fromAddress(): { tab: ConsoleTab; review: string | null } {
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get("tab") as ConsoleTab;
+  return { tab: TAB_IDS.includes(tab) ? tab : "graph", review: params.get("review") };
+}
+
 function Console() {
-  const [activeTab, setActiveTab] = useState<ConsoleTab>("graph");
+  // Read on first render: the console is only rendered in the browser, once the user is known.
+  const [{ tab: activeTab, review }, setPlace] = useState(fromAddress);
+  const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const leave = useLeave();
+
+  const go = (tab: ConsoleTab, review: string | null = null) => {
+    const query = tab === "graph" ? "" : `?tab=${tab}${review ? `&review=${review}` : ""}`;
+    window.history.replaceState(window.history.state, "", `/admin${query}`);
+    setPlace({ tab, review });
+  };
 
   // Graph state
   const [selectedNode, setSelectedNode] = useState<GraphApiNode | null>(null);
@@ -66,7 +92,7 @@ function Console() {
 
   return (
     <>
-      <ConsoleHeader activeTab={activeTab} onSelect={setActiveTab} />
+      <ConsoleHeader activeTab={activeTab} onSelect={(tab) => tab !== activeTab && leave(() => go(tab))} />
 
       {/* Main Tab Content */}
       <main className="flex-1 min-h-0 flex overflow-hidden relative">
@@ -92,8 +118,20 @@ function Console() {
           </div>
         )}
 
-        {activeTab === "docs" && <DocumentsTab />}
-        {activeTab === "ingest" && <IngestionTab />}
+        {activeTab === "docs" && (
+          <DocumentsTab
+            selected={selectedDocument}
+            onSelect={setSelectedDocument}
+            onReview={(id) => go("ingest", id)}
+            onAdd={(next) => {
+              setPrefill(next);
+              go("ingest");
+            }}
+          />
+        )}
+        {activeTab === "ingest" && (
+          <IngestionTab reviewId={review} onReview={(id) => go("ingest", id)} prefill={prefill} onPrefillUsed={() => setPrefill(null)} />
+        )}
         {activeTab === "directory" && <DirectoryTab />}
         {activeTab === "activity" && <ActivityTab />}
       </main>

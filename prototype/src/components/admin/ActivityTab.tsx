@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { History, RefreshCw } from "lucide-react";
 import { adminFetch } from "./console-session";
+import { BUTTON, formatTime } from "./ui";
 
 interface ActivityEntry {
   id: number;
@@ -20,24 +21,14 @@ interface ActivityPage {
 
 const ACTION_LABELS: Record<string, string> = {
   "version.upload": "Uploaded",
-  "version.publish": "Approved",
+  "version.publish": "Published",
   "version.reject": "Rejected",
   "version.reprocess": "Sent for processing again",
   "version.edit": "Edited details",
+  "version.text_correct": "Corrected text",
   "auth.login": "Signed in",
 };
 
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-const BUTTON =
-  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-slate-50 text-xs font-semibold text-[#0B2A4A] shadow-2xs cursor-pointer shrink-0 aria-disabled:opacity-50";
 
 export function ActivityTab() {
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
