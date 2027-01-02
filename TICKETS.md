@@ -22,8 +22,8 @@ Owner decisions (2027-01-02): finish every partial feature end to end; remove no
 | T04 | Upload, review and edition history screens | Frontend | T02, T03, T19, T20 | done, checked in the app |
 | T19 | Read scanned text and amendment slips correctly (before T04 and T05) | Backend | T02 | done, checked in the app |
 | T20 | Correct misread text before publishing (before T04 and T05) | Backend | T19 | done, checked in the app |
-| T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19, T20 | built, in review |
-| T06 | Text positions for citations | Backend | T02 | ready |
+| T05 | Clause lookup, clause links and amendment-aware answers | Backend | T02, T19, T20 | done, checked in the app without AI keys |
+| T06 | Text positions for citations | Backend | T02 | in progress |
 | T07 | Highlighted source viewer | Frontend | T06 | ready |
 | T08 | Read PDF and Word attachments in chat | Backend | none | ready |
 | T09 | Saved feedback and translation of existing answers | Backend | T01 | ready |
@@ -112,6 +112,7 @@ Waiting on official documents, not code: certification steps, mandatory-product 
 
 ## T07 Highlighted source viewer (frontend)
 **Read.** T06; `src/components/chat/v9/SourceDrawer.tsx`.
+**From T05.** Sources carry `title`, `edition_year`, `amendment_no` and `amended_by`. The source chips and the drawer must show them: today an amendment's chip reads "IS 4151 • Cl. 6.3 (p.1)", the same as the clause it changes.
 **Build.** Opening a citation shows the page with the quoted passage highlighted, zoom, next and previous page, and a link to the full PDF. If positions are missing, show the page and say the exact place isn't marked. If this needs a PDF viewer package, stop and ask the owner.
 **Acceptance.** In the browser at desktop and phone width, for a text page and a scanned page; keyboard and Escape work.
 
